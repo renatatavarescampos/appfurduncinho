@@ -640,7 +640,9 @@ function formCampos(voltar){
 const atrasadoPag = p => ['aguardando','aprovado'].includes(p.status) && p.vencimento < HOJE;
 // Painel de Contas a pagar: vence hoje e dupla aprovação (a gestora confere o que o sócio aprovou e completa o que falta)
 const venceHoje = p => ['aguardando','aprovado'].includes(p.status) && p.vencimento === HOJE;
-const aConferir = p => p.status==='aprovado' && !p.conferido;
+// entrou já como pago (pelo link do formulário): não passou por aprovação, então também vai para a conferência da gestora
+const entrouPago = p => !!p.entrouPago || /informado como já pago/.test(((p.historico||[])[0]||{}).acao||'');
+const aConferir = p => !p.conferido && (p.status==='aprovado' || (p.status==='pago' && entrouPago(p)));
 function faltasPedido(p){
   const pe = pessoa(p.pessoaId), f = [];
   if (!ccDe(p)) f.push('Centro de custo');
@@ -652,7 +654,7 @@ function faltasPedido(p){
   return f;
 }
 let LP = '';   // filtro rápido dos cartões de Contas a pagar: 'hoje', 'atraso' ou 'conferir'
-const LP_CFG = {hoje:{nome:'Vence hoje', f:venceHoje}, atraso:{nome:'Atrasado', f:atrasadoPag}, conferir:{nome:'Aprovados para conferir', f:aConferir}};
+const LP_CFG = {hoje:{nome:'Vence hoje', f:venceHoje}, atraso:{nome:'Atrasado', f:atrasadoPag}, conferir:{nome:'Para conferir', f:aConferir}};
 function painelPagar(){
   const base = filtrar(visiveis(), {status:false}), sm = l => l.reduce((a,p)=>a+p.valor,0);
   const hoje = base.filter(venceHoje), atr = base.filter(atrasadoPag), conf = isAdmin() ? base.filter(aConferir) : [];
@@ -666,9 +668,9 @@ function painelPagar(){
     ${card('lpFiltro','atraso',LP==='atraso','var(--recusado)','Atrasado',atr, atr.length?`<div class="s">Mais antigo: <b>${fmt(atr.map(p=>p.vencimento).sort()[0])}</b></div>`:'', 'var(--recusado)')}
     ${card('lpStatus','aguardando',stOn('aguardando'),'var(--aguardando)','Aguardando aprovação',ag)}
     ${card('lpStatus','aprovado',stOn('aprovado'),'var(--aprovado)','A pagar',ap)}
-    ${isAdmin()?card('lpFiltro','conferir',LP==='conferir','#002620','Aprovados para conferir',conf, conf.length?`<div class="s">${faltam?`<b>${faltam}</b> com campos faltando`:'Todos com os dados completos'}</div>`:'<div class="s">Tudo conferido ✓</div>'):''}
+    ${isAdmin()?card('lpFiltro','conferir',LP==='conferir','#002620','Para conferir',conf, conf.length?`<div class="s">${faltam?`<b>${faltam}</b> com campos faltando`:'Todos com os dados completos'}</div>${conf.some(p=>p.status==='pago')?`<div class="s">${conf.filter(p=>p.status==='pago').length} entraram já pagos</div>`:''}`:'<div class="s">Tudo conferido ✓</div>'):''}
   </div>
-  ${LP?`<div class="note" style="background:#f4efeb;border-color:#efbb3c;color:#002620;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px">Mostrando só: <b>${LP_CFG[LP].nome}</b>${LP==='conferir'?' · aprovados pelos sócios que ainda não passaram pela sua conferência. Clique em <b>🔎 Conferir</b> para revisar, preencher o que falta e dar a segunda aprovação.':''}<div class="spacer"></div><button class="btn sm" data-act="lpFiltro" data-id="${LP}">✕ Mostrar tudo</button></div>`:''}`;
+  ${LP?`<div class="note" style="background:#f4efeb;border-color:#efbb3c;color:#002620;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px">Mostrando só: <b>${LP_CFG[LP].nome}</b>${LP==='conferir'?' · aprovados pelos sócios e lançamentos que entraram já pagos, que ainda não passaram pela sua conferência. Clique em <b>🔎 Conferir</b> para revisar, preencher o que falta e dar a segunda aprovação.':''}<div class="spacer"></div><button class="btn sm" data-act="lpFiltro" data-id="${LP}">✕ Mostrar tudo</button></div>`:''}`;
 }
 const atrasadoRec = r => !r.recebidoEm && r.status!=='cancelado' && r.previsto < HOJE;
 const TAG_ATRASO = '<span class="tag" style="background:var(--recusado);margin-left:4px">⏰ Atrasado</span>';
@@ -732,7 +734,7 @@ function celPagamento(p){
   else if (p.status==='aprovado'){ v=atr?'Atrasado':'A pagar'; html=(atr?tagA:'<span class="tag" style="background:var(--aprovado)">A pagar</span> ')+(podePagar(p)?`<button class="btn sm" data-act="pagarConf" data-id="${p.id}" title="Registrar o pagamento">Marcar como pago</button>`:''); }
   else if (p.status==='aguardando'){ v=atr?'Aguardando aprovação · atrasado':'Aguardando aprovação'; html=tagA+'<span class="meta">Aguardando aprovação</span>'; }
   else { v='Recusado / cancelado'; html=`<span class="meta">${STATUS[p.status].nome}</span>`; }
-  if (isAdmin() && p.status==='aprovado'){
+  if (isAdmin() && (p.status==='aprovado' || (p.status==='pago' && entrouPago(p)))){
     if (p.conferido){ html += ` <span class="meta" title="Conferido por ${h(user(p.conferido.quem).nome)} em ${fmt(p.conferido.quando)}">✓ Conferido</span>`; v += ' · conferido'; }
     else { const fl = faltasPedido(p); html += ` <button class="btn sm" style="border-color:#efbb3c" data-act="conferir" data-id="${p.id}" title="${fl.length?'Falta: '+h(fl.join(', ')):'Dados completos'}">🔎 Conferir${fl.length?' · falta '+fl.length:''}</button>`; v += ' · a conferir'; }
   }
@@ -1507,6 +1509,7 @@ function verPedido(id){
     ${extras().map(c=>`<dt>${h(c.nome)}</dt><dd>${h(valorExtra(p,c))||'—'}</dd>`).join('')}
     <dt>Descrição</dt><dd>${h(p.descricao)||'—'}</dd>
     <dt>Link</dt><dd>${p.link?`<a href="${h(p.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--brand);word-break:break-all">🔗 ${h(p.link)}</a>`:(p.anexo?'<span class="meta">📎 '+h(p.anexo)+'</span>':'—')}</dd>
+    ${p.status==='pago'?`<dt>Banco do pagamento</dt><dd>${bancoPed(p)?'🏦 <b>'+h(bancoPed(p))+'</b>':'<span class="meta">Não informado</span>'}${isAdmin()&&!p.conc?` · <a href="#" data-act="bancoPagForm" data-id="${p.id}" style="color:var(--brand)">${bancoPed(p)?'alterar':'informar banco'}</a>`:''}</dd>`:''}
     ${p.conc?`<dt>Conciliação</dt><dd>🏦 ${p.conc.tipo==='sem-extrato'?'Manual, sem extrato':'Com o extrato'} · pago no banco em <b>${fmt(p.conc.data)}</b>${p.conc.banco?' · <b>'+h(p.conc.banco)+'</b>':''}${p.conc.desc?'<br><span class="meta">'+h(p.conc.desc)+'</span>':''}${p.conc.obs?'<br><span class="meta">Obs.: '+h(p.conc.obs)+'</span>':''}</dd>`:''}
     ${(p.anexos||[]).length?`<dt>Anexos</dt><dd style="display:flex;flex-wrap:wrap;gap:6px">${p.anexos.map((a,i)=>`<button class="btn sm" data-act="abrirAnexo" data-id="${p.id}|${i}" title="Abrir o arquivo">📎 ${h(a.nome)}</button>`).join('')}</dd>`:''}
     ${p.solicitante?`<dt>Enviado por</dt><dd>${h(p.solicitante.nome)}${p.solicitante.contato?' · '+h(p.solicitante.contato):''} <span class="meta">(pelo link do formulário)</span></dd>`:''}
@@ -1531,7 +1534,7 @@ function formPedido(id, conf=false){
   const aprov = p ? (p.historico.filter(x=>/^Aprovou/.test(x.acao)).pop()) : null, fl = conf ? faltasPedido(p) : [], pe = p ? pessoa(p.pessoaId) : null;
   modal(`<h3>${conf?'🔎 Conferir pedido '+p.id:p?'Editar pedido '+p.id:'Novo pedido de pagamento'}</h3>
   ${conf?`<div class="note" style="background:#f4efeb;border-color:#efbb3c;color:#002620;margin:-6px 0 12px">
-    Aprovado${aprov?` por <b>${h(user(aprov.quem).nome)}</b> em ${fmt(aprov.quando)}`:''}. Revise os dados, complete o que falta e clique em <b>Salvar e dar a segunda aprovação</b>.
+    ${p.status==='pago'?`Entrou já como pago${p.solicitante?` pelo link do formulário, enviado por <b>${h(p.solicitante.nome)}</b>`:''}${dataPagamento(p)?`, pago em ${fmt(String(dataPagamento(p)).slice(0,10))}`:''}${bancoPed(p)?` · ${h(bancoPed(p))}`:' · banco não informado'}. Revise os dados, complete o que falta e clique em <b>Salvar e marcar como conferido</b>.`:`Aprovado${aprov?` por <b>${h(user(aprov.quem).nome)}</b> em ${fmt(aprov.quando)}`:''}. Revise os dados, complete o que falta e clique em <b>Salvar e dar a segunda aprovação</b>.`}
     ${fl.length?`<div style="margin-top:6px">Falta preencher: ${fl.map(x=>`<span class="tag" style="background:#c37f36">${h(x)}</span>`).join(' ')}</div>`:'<div style="margin-top:6px">✓ Todos os dados principais estão preenchidos.</div>'}
     <div style="margin-top:6px;font-size:13px">Dados bancários de <b>${h(pe.nome)}</b>: ${bancoHTML(pe)} · <a href="#" data-act="formPessoa" data-id="${pe.id}">editar cadastro</a></div></div>`:''}
   <form class="form" id="fPedido">
@@ -1552,7 +1555,7 @@ function formPedido(id, conf=false){
     <label class="full">Descrição<textarea name="descricao" rows="2">${h(v.descricao)}</textarea></label>
     <label class="full">Link (nota, recibo, orçamento)<input name="link" value="${h(v.link||'')}" placeholder="Cole o link do documento (Google Drive, Dropbox…)"></label>
   </form>
-  <div class="actions"><button class="btn" data-act="fechar">Cancelar</button>${conf?`<button class="btn" data-act="salvarPedido" data-id="${p.id}">Só salvar</button><button class="btn pri" data-act="salvarConferir" data-id="${p.id}">✓ Salvar e dar a segunda aprovação</button>`:`<button class="btn pri" data-act="salvarPedido" data-id="${p?p.id:''}">${p?'Salvar alterações':'Enviar pedido'}</button>`}</div>`);
+  <div class="actions"><button class="btn" data-act="fechar">Cancelar</button>${conf?`<button class="btn" data-act="salvarPedido" data-id="${p.id}">Só salvar</button><button class="btn pri" data-act="salvarConferir" data-id="${p.id}">✓ ${p.status==='pago'?'Salvar e marcar como conferido':'Salvar e dar a segunda aprovação'}</button>`:`<button class="btn pri" data-act="salvarPedido" data-id="${p?p.id:''}">${p?'Salvar alterações':'Enviar pedido'}</button>`}</div>`);
 }
 const centrosDeCusto = () => [...new Set([...(db.centrosCusto||[]), ...db.eventos.map(e=>e.centroCusto), ...db.pedidos.map(p=>p.centroCusto)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
 // Contas bancárias da empresa (onde o dinheiro saiu/entrou) — preenchidas na conciliação
@@ -1642,7 +1645,7 @@ function salvarPedido(id, conf=false){
     if (difs.length){ Object.assign(p, dados); p.historico.push({quando:agora(),quem:me.id,acao:'Editou o pedido — '+difs.join('; ')}); }
     if (conf && isAdmin() && aConferir(p)){
       p.conferido = {quem:me.id, quando:agora()};
-      p.historico.push({quando:agora(),quem:me.id,acao:'Conferiu o pedido (segunda aprovação da gestora)'});
+      p.historico.push({quando:agora(),quem:me.id,acao: p.status==='pago' ? 'Conferiu o lançamento que entrou já pago' : 'Conferiu o pedido (segunda aprovação da gestora)'});
       const fl = faltasPedido(p);
       toast(p.id+' conferido'+(fl.length?' · ainda falta: '+fl.join(', '):''));
     } else toast('Pedido atualizado');
@@ -2298,7 +2301,7 @@ function opcoesForm(tipo){
   return {...base,
     eventos: [...db.eventos].filter(e=>!e.data || e.data >= desde).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(e=>({id:e.id, nome:e.nome, data:e.data||''})).concat([{id:'_empresa', nome:'Sem evento (despesa da empresa)', data:''}]),
     favorecidos: db.pessoas.filter(p=>p.ativo!==false).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(p=>({id:p.id, nome:p.nome, pix:pixCompleto(p), dh:docResumo(p.doc)})),
-    categorias: [...db.categorias], formas: [...FORMAS],
+    categorias: [...db.categorias], formas: [...FORMAS], contas: contasBanco(),
     equipe: db.users.filter(u=>u.ativo!==false).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(u=>({id:u.id, nome:u.nome}))};
 }
 // cria (ou atualiza as opções de) o link deste cliente no banco
@@ -2380,13 +2383,14 @@ async function puxarEnvios(){
         || pessoaDe(c.novaPessoa || (nomeF ? {nome:nomeF, pix:String(c.pessoaPix||'')} : null));
       const valor = Math.max(0, Math.round(Number(c.valor)*100)/100) || 0;
       const jaPago = c.situacao === 'pago', pagoEm = /^\d{4}-\d{2}-\d{2}$/.test(t('pagoEm')) ? t('pagoEm') : HOJE;
+      const bancoPag = jaPago && contasBanco().includes(t('bancoPag')) ? t('bancoPag') : '';
       const anexos = (Array.isArray(c.anexos) ? c.anexos : []).slice(0, 5).filter(a=>a && typeof a.caminho==='string' && a.caminho.indexOf(N.dadosId()+'/')===0)
         .map(a=>({nome:String(a.nome||'arquivo').slice(0,120), caminho:a.caminho, tipo:String(a.tipo||'').slice(0,80), tamanho:+a.tamanho||0}));
       const p = {id:'PG-'+String(db.seq++).padStart(4,'0'), eventoId: db.eventos.some(e=>e.id===c.eventoId) ? c.eventoId : '', pessoaId: pes ? pes.id : '',
         categoria:t('categoria'), valor, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(t('vencimento')) ? t('vencimento') : HOJE, forma: FORMAS.includes(t('forma')) ? t('forma') : FORMAS[0],
-        descricao:t('descricao'), link:urlOk(t('link')), centroCusto:'', extras:{}, status: jaPago ? 'pago' : 'aguardando', ...(jaPago?{pagoEm}:{}), criadoPor:me.id, criadoEm:HOJE,
+        descricao:t('descricao'), link:urlOk(t('link')), centroCusto:'', extras:{}, status: jaPago ? 'pago' : 'aguardando', ...(jaPago?{pagoEm, entrouPago:true}:{}), ...(bancoPag?{bancoPag}:{}), criadoPor:me.id, criadoEm:HOJE,
         solicitante:{nome:solNome, contato:solCont, ...(solU?{usuarioId:solU.id}:{})}, anexos,
-        historico:[{quando:agora(), quem:me.id, acao:`Recebido pelo formulário por link — enviado por ${solNome}${solCont?' ('+solCont+')':''}` + (c.importado ? ` · importado da planilha ${String(c.importado).slice(0,80)}` : '') + (c.colado ? ' · colado de uma mensagem do WhatsApp' : '') + (jaPago ? ` · informado como já pago em ${fmt(pagoEm)}` : ' · solicitação de pagamento')}]};
+        historico:[{quando:agora(), quem:me.id, acao:`Recebido pelo formulário por link — enviado por ${solNome}${solCont?' ('+solCont+')':''}` + (c.importado ? ` · importado da planilha ${String(c.importado).slice(0,80)}` : '') + (c.colado ? ' · colado de uma mensagem do WhatsApp' : '') + (jaPago ? ` · informado como já pago em ${fmt(pagoEm)}` + (bancoPag ? ` · ${bancoPag}` : ' · conta de onde saiu não informada') : ' · solicitação de pagamento')}]};
       db.pedidos.push(p); np++;
       });
     });
@@ -3189,6 +3193,14 @@ Object.assign(acoes, {
     p.status='pago'; p.pagoEm=d.data; p.bancoPag=lembrarBanco(d.banco);
     const dupPag = duplicados(p).map(q=>q.id);
     p.historico.push({quando:agora(),quem:me.id,acao:'Marcou como pago em '+fmt(d.data)+(p.bancoPag?' · '+p.bancoPag:'')+(dupPag.length?' (ciente da possível duplicidade com '+dupPag.join(', ')+')':'')}); save(); fechar(); render(); toast(id+' pago'); },
+  bancoPagForm: id => { const p=db.pedidos.find(x=>x.id===id); if(!p || !isAdmin() || p.status!=='pago' || p.conc) return;
+    modal(`<h3>🏦 Banco do pagamento ${p.id}</h3>
+    <div class="kpi" style="margin-bottom:12px"><div class="l">${h(pessoa(p.pessoaId).nome)} · ${h(evData(p.eventoId))}${dataPagamento(p)?' · pago em '+fmt(String(dataPagamento(p)).slice(0,10)):''}</div><div class="v" style="color:var(--recusado)">${brl(p.valor)}</div></div>
+    <form class="form" id="fBancoPag"><label class="full">Banco (conta de onde saiu) *${selectBanco('banco', p.bancoPag||'', '— escolher a conta —', true)}</label></form>
+    <div class="actions"><button class="btn" data-act="fechar">Cancelar</button><button class="btn ok" data-act="bancoPagOk" data-id="${id}">Salvar</button></div>`, 520); },
+  bancoPagOk: id => { const p=db.pedidos.find(x=>x.id===id); const d=lerForm('fBancoPag'); if(!p || !d || !isAdmin() || p.conc) return;
+    const antes = p.bancoPag||''; p.bancoPag = lembrarBanco(d.banco); if (p.bancoPag===antes){ fechar(); return; }
+    p.historico.push({quando:agora(),quem:me.id,acao: antes ? `Alterou o banco do pagamento de ${antes} para ${p.bancoPag}` : `Informou o banco do pagamento: ${p.bancoPag}`}); save(); fechar(); render(); verPedido(id); toast('Banco do pagamento salvo'); },
   receberOk: id => { if(!isAdmin()) return; const x=recebimento(id); const d=lerForm('fRecOk'); if(!x || !d) return;
     x.recebidoEm = d.data; x.banco = lembrarBanco(d.banco) || x.banco || '';
     x.historico.push({quando:agora(),quem:me.id,acao:'Marcou como recebido em '+fmt(d.data)+(x.banco?' · '+x.banco:'')}); save(); fechar(); render(); toast(id+' recebido'); },
@@ -3258,7 +3270,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.16';
+const APP_VERSAO = '9.17';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar

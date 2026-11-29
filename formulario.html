@@ -216,7 +216,7 @@ label.cb{position:relative}
       + '</dl><div class="grupo" style="margin-top:20px">Este pagamento…</div><div class="opc">'
       + '<label><input type="radio" name="situacao" value="solicitacao" checked><span><b style="color:var(--verde)">É uma solicitação de pagamento</b><small>Ainda não foi pago. Vai para aprovação da equipe antes de ser pago.</small></span></label>'
       + '<label><input type="radio" name="situacao" value="pago"><span><b style="color:var(--verde)">' + esc(emp) + ' já pagou</b><small>Só para registro e conferência, não precisa de aprovação.</small></span></label>'
-      + '</div><label id="boxPago" style="display:none;margin-top:10px"><span>Data do pagamento <b>*</b></span><input type="date" id="dataPago" value="' + esc(d.get('vencimento')) + '"></label>'
+      + '</div>' + campoPago(d.get('vencimento'))
       + '<div class="lado"><button class="btn sec" id="btVolta" type="button">← Corrigir</button><button class="btn" id="btConf" type="button">Confirmar e enviar</button></div><div class="msg" id="msg2"></div>';
     fm.style.display = 'none'; document.querySelector('.passos').style.display = 'none'; document.querySelector('#cx > h1').style.display = 'none'; document.querySelector('#cx > .intro').style.display = 'none'; document.getElementById('btInicio').style.display = 'none'; var nfl = document.getElementById('nfLido'); if (nfl) nfl.style.display = 'none';
     p2.querySelectorAll('[name=situacao]').forEach(function(r){ r.onchange = function(){ document.getElementById('boxPago').style.display = p2.querySelector('[name=situacao]:checked').value === 'pago' ? '' : 'none'; }; });
@@ -224,6 +224,14 @@ label.cb{position:relative}
     document.getElementById('btConf').onclick = function(){ enviarPedido(fm, d); };
     window.scrollTo(0,0);
   }
+  // "já pagou": data e conta bancária da empresa de onde saiu (lista enviada pelo app)
+  function campoPago(data){
+    var cs = (F.opcoes && F.opcoes.contas) || [];
+    return '<div id="boxPago" style="display:none;margin-top:10px"><label><span>Data do pagamento <b>*</b></span><input type="date" id="dataPago" value="' + esc(data || '') + '"></label>'
+      + (cs.length ? '<label style="margin-top:10px"><span>Conta de onde saiu o pagamento</span><select id="contaPago"><option value="">Não sei qual conta</option>' + cs.map(function(c){ return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' : '')
+      + '</div>';
+  }
+  function contaPago(sit){ var s = document.getElementById('contaPago'); return sit === 'pago' && s ? s.value : ''; }
   function subirArquivos(){
     var pasta = F.pasta + '/' + TOKEN + '/';
     return ARQS.reduce(function(pr, f){ return pr.then(function(lista){
@@ -242,7 +250,7 @@ label.cb{position:relative}
     if (sit === 'pago' && !pagoEm){ e2.textContent = 'Informe a data do pagamento.'; e2.style.display = 'block'; return; }
     var conteudo = {solicitante:{nome:String(d.get('s_nome')||'').trim(), contato:String(d.get('s_contato')||'').trim(), usuarioId:String(d.get('s_usuario')||'')},
       eventoId:d.get('eventoId'), categoria:d.get('categoria')||'', valor:Number(d.get('valor')), vencimento:d.get('vencimento'), forma:d.get('forma'),
-      descricao:String(d.get('descricao')||'').trim(), link:String(d.get('link')||'').trim(), situacao:sit, pagoEm: sit === 'pago' ? pagoEm : ''};
+      descricao:String(d.get('descricao')||'').trim(), link:String(d.get('link')||'').trim(), situacao:sit, pagoEm: sit === 'pago' ? pagoEm : '', bancoPag: contaPago(sit)};
     if (d.get('pessoaId') === '__novo__') conteudo.novaPessoa = pessoaDoForm(d); else favRef(conteudo, d.get('pessoaId'));
     var bt = document.getElementById('btConf'), bv = document.getElementById('btVolta'); bt.disabled = bv.disabled = true; bt.textContent = ARQS.length ? 'Enviando arquivos…' : 'Enviando…';
     subirArquivos().then(function(anexos){ conteudo.anexos = anexos; bt.textContent = 'Enviando…'; return rpc('enviar_formulario', {p_token: TOKEN, p_conteudo: conteudo}); })
@@ -685,7 +693,7 @@ label.cb{position:relative}
       : '<div class="grupo" style="margin-top:20px">Estes pagamentos…</div><div class="opc">'
         + '<label><input type="radio" name="situacao" value="solicitacao" checked><span><b style="color:var(--verde)">São solicitações de pagamento</b><small>Ainda não foram pagos. Vão para aprovação da equipe antes de serem pagos.</small></span></label>'
         + '<label><input type="radio" name="situacao" value="pago"><span><b style="color:var(--verde)">' + esc(emp) + ' já pagou</b><small>Só para registro e conferência, não precisam de aprovação.</small></span></label>'
-        + '</div><label id="boxPago" style="display:none;margin-top:10px"><span>Data do pagamento <b>*</b></span><input type="date" id="dataPago" value="' + hoje() + '"></label>'
+        + '</div>' + campoPago(hoje())
         + '<div class="lado"><button class="btn sec" id="btVolta" type="button">← Corrigir</button><button class="btn" id="btConf" type="button">Confirmar e enviar ' + itens.length + '</button></div><div class="msg" id="msg2"></div>');
     var esconde = function(on){ ['#fm', '#cx > .passos', '#cx > h1', '#cx > .intro', '#btInicio'].forEach(function(s){ var e = document.querySelector(s); if (e) e.style.display = on ? 'none' : ''; }); };
     esconde(true);
@@ -826,7 +834,7 @@ label.cb{position:relative}
     var sit = document.querySelector('[name=situacao]:checked').value, pagoEm = document.getElementById('dataPago').value;
     if (sit === 'pago' && !pagoEm){ e2.textContent = 'Informe a data do pagamento.'; e2.style.display = 'block'; return; }
     var bt = document.getElementById('btConf'), bv = document.getElementById('btVolta'); bt.disabled = bv.disabled = true; bt.textContent = 'Enviando arquivos…';
-    var base = {solicitante:{nome:String(d.get('s_nome')||'').trim(), contato:String(d.get('s_contato')||'').trim(), usuarioId:String(d.get('s_usuario')||'')}, eventoId:d.get('eventoId'), situacao:sit, pagoEm: sit === 'pago' ? pagoEm : ''};
+    var base = {solicitante:{nome:String(d.get('s_nome')||'').trim(), contato:String(d.get('s_contato')||'').trim(), usuarioId:String(d.get('s_usuario')||'')}, eventoId:d.get('eventoId'), situacao:sit, pagoEm: sit === 'pago' ? pagoEm : '', bancoPag: contaPago(sit)};
     if (modo === 'texto') base.colado = true; else base.importado = PLAN.name;
     var lista = itens.map(function(i){ var x = {valor:i.valor, vencimento:i.vencimento, forma:i.forma, categoria:i.categoria || '', descricao:i.descricao}; if (i.pessoaId) favRef(x, i.pessoaId); else x.novaPessoa = i.novaPessoa; return x; });
     var sobe = LOTE.anexos ? Promise.resolve(LOTE.anexos) : !PLAN ? subirArquivos() : (ARQS.unshift(PLAN), subirArquivos().then(function(a){ ARQS.shift(); return a; }, function(e){ ARQS.shift(); throw e; }));
