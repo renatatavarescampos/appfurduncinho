@@ -640,7 +640,9 @@ function formCampos(voltar){
 const atrasadoPag = p => ['aguardando','aprovado'].includes(p.status) && p.vencimento < HOJE;
 // Painel de Contas a pagar: vence hoje e dupla aprovação (a gestora confere o que o sócio aprovou e completa o que falta)
 const venceHoje = p => ['aguardando','aprovado'].includes(p.status) && p.vencimento === HOJE;
-const aConferir = p => p.status==='aprovado' && !p.conferido;
+// entrou já como pago (pelo link do formulário): não passou por aprovação, então também vai para a conferência da gestora
+const entrouPago = p => !!p.entrouPago || /informado como já pago/.test(((p.historico||[])[0]||{}).acao||'');
+const aConferir = p => !p.conferido && (p.status==='aprovado' || (p.status==='pago' && entrouPago(p)));
 function faltasPedido(p){
   const pe = pessoa(p.pessoaId), f = [];
   if (!ccDe(p)) f.push('Centro de custo');
@@ -652,7 +654,7 @@ function faltasPedido(p){
   return f;
 }
 let LP = '';   // filtro rápido dos cartões de Contas a pagar: 'hoje', 'atraso' ou 'conferir'
-const LP_CFG = {hoje:{nome:'Vence hoje', f:venceHoje}, atraso:{nome:'Atrasado', f:atrasadoPag}, conferir:{nome:'Aprovados para conferir', f:aConferir}};
+const LP_CFG = {hoje:{nome:'Vence hoje', f:venceHoje}, atraso:{nome:'Atrasado', f:atrasadoPag}, conferir:{nome:'Para conferir', f:aConferir}};
 function painelPagar(){
   const base = filtrar(visiveis(), {status:false}), sm = l => l.reduce((a,p)=>a+p.valor,0);
   const hoje = base.filter(venceHoje), atr = base.filter(atrasadoPag), conf = isAdmin() ? base.filter(aConferir) : [];
@@ -666,9 +668,9 @@ function painelPagar(){
     ${card('lpFiltro','atraso',LP==='atraso','var(--recusado)','Atrasado',atr, atr.length?`<div class="s">Mais antigo: <b>${fmt(atr.map(p=>p.vencimento).sort()[0])}</b></div>`:'', 'var(--recusado)')}
     ${card('lpStatus','aguardando',stOn('aguardando'),'var(--aguardando)','Aguardando aprovação',ag)}
     ${card('lpStatus','aprovado',stOn('aprovado'),'var(--aprovado)','A pagar',ap)}
-    ${isAdmin()?card('lpFiltro','conferir',LP==='conferir','#002620','Aprovados para conferir',conf, conf.length?`<div class="s">${faltam?`<b>${faltam}</b> com campos faltando`:'Todos com os dados completos'}</div>`:'<div class="s">Tudo conferido ✓</div>'):''}
+    ${isAdmin()?card('lpFiltro','conferir',LP==='conferir','#002620','Para conferir',conf, conf.length?`<div class="s">${faltam?`<b>${faltam}</b> com campos faltando`:'Todos com os dados completos'}</div>${conf.some(p=>p.status==='pago')?`<div class="s">${conf.filter(p=>p.status==='pago').length} entraram já pagos</div>`:''}`:'<div class="s">Tudo conferido ✓</div>'):''}
   </div>
-  ${LP?`<div class="note" style="background:#f4efeb;border-color:#efbb3c;color:#002620;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px">Mostrando só: <b>${LP_CFG[LP].nome}</b>${LP==='conferir'?' · aprovados pelos sócios que ainda não passaram pela sua conferência. Clique em <b>🔎 Conferir</b> para revisar, preencher o que falta e dar a segunda aprovação.':''}<div class="spacer"></div><button class="btn sm" data-act="lpFiltro" data-id="${LP}">✕ Mostrar tudo</button></div>`:''}`;
+  ${LP?`<div class="note" style="background:#f4efeb;border-color:#efbb3c;color:#002620;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px">Mostrando só: <b>${LP_CFG[LP].nome}</b>${LP==='conferir'?' · aprovados pelos sócios e lançamentos que entraram já pagos, que ainda não passaram pela sua conferência. Clique em <b>🔎 Conferir</b> para revisar, preencher o que falta e dar a segunda aprovação.':''}<div class="spacer"></div><button class="btn sm" data-act="lpFiltro" data-id="${LP}">✕ Mostrar tudo</button></div>`:''}`;
 }
 const atrasadoRec = r => !r.recebidoEm && r.status!=='cancelado' && r.previsto < HOJE;
 const TAG_ATRASO = '<span class="tag" style="background:var(--recusado);margin-left:4px">⏰ Atrasado</span>';
@@ -732,7 +734,7 @@ function celPagamento(p){
   else if (p.status==='aprovado'){ v=atr?'Atrasado':'A pagar'; html=(atr?tagA:'<span class="tag" style="background:var(--aprovado)">A pagar</span> ')+(podePagar(p)?`<button class="btn sm" data-act="pagarConf" data-id="${p.id}" title="Registrar o pagamento">Marcar como pago</button>`:''); }
   else if (p.status==='aguardando'){ v=atr?'Aguardando aprovação · atrasado':'Aguardando aprovação'; html=tagA+'<span class="meta">Aguardando aprovação</span>'; }
   else { v='Recusado / cancelado'; html=`<span class="meta">${STATUS[p.status].nome}</span>`; }
-  if (isAdmin() && p.status==='aprovado'){
+  if (isAdmin() && (p.status==='aprovado' || (p.status==='pago' && entrouPago(p)))){
     if (p.conferido){ html += ` <span class="meta" title="Conferido por ${h(user(p.conferido.quem).nome)} em ${fmt(p.conferido.quando)}">✓ Conferido</span>`; v += ' · conferido'; }
     else { const fl = faltasPedido(p); html += ` <button class="btn sm" style="border-color:#efbb3c" data-act="conferir" data-id="${p.id}" title="${fl.length?'Falta: '+h(fl.join(', ')):'Dados completos'}">🔎 Conferir${fl.length?' · falta '+fl.length:''}</button>`; v += ' · a conferir'; }
   }
@@ -1532,7 +1534,7 @@ function formPedido(id, conf=false){
   const aprov = p ? (p.historico.filter(x=>/^Aprovou/.test(x.acao)).pop()) : null, fl = conf ? faltasPedido(p) : [], pe = p ? pessoa(p.pessoaId) : null;
   modal(`<h3>${conf?'🔎 Conferir pedido '+p.id:p?'Editar pedido '+p.id:'Novo pedido de pagamento'}</h3>
   ${conf?`<div class="note" style="background:#f4efeb;border-color:#efbb3c;color:#002620;margin:-6px 0 12px">
-    Aprovado${aprov?` por <b>${h(user(aprov.quem).nome)}</b> em ${fmt(aprov.quando)}`:''}. Revise os dados, complete o que falta e clique em <b>Salvar e dar a segunda aprovação</b>.
+    ${p.status==='pago'?`Entrou já como pago${p.solicitante?` pelo link do formulário, enviado por <b>${h(p.solicitante.nome)}</b>`:''}${dataPagamento(p)?`, pago em ${fmt(String(dataPagamento(p)).slice(0,10))}`:''}${bancoPed(p)?` · ${h(bancoPed(p))}`:' · banco não informado'}. Revise os dados, complete o que falta e clique em <b>Salvar e marcar como conferido</b>.`:`Aprovado${aprov?` por <b>${h(user(aprov.quem).nome)}</b> em ${fmt(aprov.quando)}`:''}. Revise os dados, complete o que falta e clique em <b>Salvar e dar a segunda aprovação</b>.`}
     ${fl.length?`<div style="margin-top:6px">Falta preencher: ${fl.map(x=>`<span class="tag" style="background:#c37f36">${h(x)}</span>`).join(' ')}</div>`:'<div style="margin-top:6px">✓ Todos os dados principais estão preenchidos.</div>'}
     <div style="margin-top:6px;font-size:13px">Dados bancários de <b>${h(pe.nome)}</b>: ${bancoHTML(pe)} · <a href="#" data-act="formPessoa" data-id="${pe.id}">editar cadastro</a></div></div>`:''}
   <form class="form" id="fPedido">
@@ -1553,7 +1555,7 @@ function formPedido(id, conf=false){
     <label class="full">Descrição<textarea name="descricao" rows="2">${h(v.descricao)}</textarea></label>
     <label class="full">Link (nota, recibo, orçamento)<input name="link" value="${h(v.link||'')}" placeholder="Cole o link do documento (Google Drive, Dropbox…)"></label>
   </form>
-  <div class="actions"><button class="btn" data-act="fechar">Cancelar</button>${conf?`<button class="btn" data-act="salvarPedido" data-id="${p.id}">Só salvar</button><button class="btn pri" data-act="salvarConferir" data-id="${p.id}">✓ Salvar e dar a segunda aprovação</button>`:`<button class="btn pri" data-act="salvarPedido" data-id="${p?p.id:''}">${p?'Salvar alterações':'Enviar pedido'}</button>`}</div>`);
+  <div class="actions"><button class="btn" data-act="fechar">Cancelar</button>${conf?`<button class="btn" data-act="salvarPedido" data-id="${p.id}">Só salvar</button><button class="btn pri" data-act="salvarConferir" data-id="${p.id}">✓ ${p.status==='pago'?'Salvar e marcar como conferido':'Salvar e dar a segunda aprovação'}</button>`:`<button class="btn pri" data-act="salvarPedido" data-id="${p?p.id:''}">${p?'Salvar alterações':'Enviar pedido'}</button>`}</div>`);
 }
 const centrosDeCusto = () => [...new Set([...(db.centrosCusto||[]), ...db.eventos.map(e=>e.centroCusto), ...db.pedidos.map(p=>p.centroCusto)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
 // Contas bancárias da empresa (onde o dinheiro saiu/entrou) — preenchidas na conciliação
@@ -1643,7 +1645,7 @@ function salvarPedido(id, conf=false){
     if (difs.length){ Object.assign(p, dados); p.historico.push({quando:agora(),quem:me.id,acao:'Editou o pedido — '+difs.join('; ')}); }
     if (conf && isAdmin() && aConferir(p)){
       p.conferido = {quem:me.id, quando:agora()};
-      p.historico.push({quando:agora(),quem:me.id,acao:'Conferiu o pedido (segunda aprovação da gestora)'});
+      p.historico.push({quando:agora(),quem:me.id,acao: p.status==='pago' ? 'Conferiu o lançamento que entrou já pago' : 'Conferiu o pedido (segunda aprovação da gestora)'});
       const fl = faltasPedido(p);
       toast(p.id+' conferido'+(fl.length?' · ainda falta: '+fl.join(', '):''));
     } else toast('Pedido atualizado');
@@ -2386,7 +2388,7 @@ async function puxarEnvios(){
         .map(a=>({nome:String(a.nome||'arquivo').slice(0,120), caminho:a.caminho, tipo:String(a.tipo||'').slice(0,80), tamanho:+a.tamanho||0}));
       const p = {id:'PG-'+String(db.seq++).padStart(4,'0'), eventoId: db.eventos.some(e=>e.id===c.eventoId) ? c.eventoId : '', pessoaId: pes ? pes.id : '',
         categoria:t('categoria'), valor, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(t('vencimento')) ? t('vencimento') : HOJE, forma: FORMAS.includes(t('forma')) ? t('forma') : FORMAS[0],
-        descricao:t('descricao'), link:urlOk(t('link')), centroCusto:'', extras:{}, status: jaPago ? 'pago' : 'aguardando', ...(jaPago?{pagoEm}:{}), ...(bancoPag?{bancoPag}:{}), criadoPor:me.id, criadoEm:HOJE,
+        descricao:t('descricao'), link:urlOk(t('link')), centroCusto:'', extras:{}, status: jaPago ? 'pago' : 'aguardando', ...(jaPago?{pagoEm, entrouPago:true}:{}), ...(bancoPag?{bancoPag}:{}), criadoPor:me.id, criadoEm:HOJE,
         solicitante:{nome:solNome, contato:solCont, ...(solU?{usuarioId:solU.id}:{})}, anexos,
         historico:[{quando:agora(), quem:me.id, acao:`Recebido pelo formulário por link — enviado por ${solNome}${solCont?' ('+solCont+')':''}` + (c.importado ? ` · importado da planilha ${String(c.importado).slice(0,80)}` : '') + (c.colado ? ' · colado de uma mensagem do WhatsApp' : '') + (jaPago ? ` · informado como já pago em ${fmt(pagoEm)}` + (bancoPag ? ` · ${bancoPag}` : ' · conta de onde saiu não informada') : ' · solicitação de pagamento')}]};
       db.pedidos.push(p); np++;
