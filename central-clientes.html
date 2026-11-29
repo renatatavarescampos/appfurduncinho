@@ -175,7 +175,7 @@ header .av{background:#f4efeb!important;color:#002620!important}
 /* ===== Cadastro do cliente (painel lateral) ===== */
 .dr-bg{position:fixed;inset:0;background:#00262047;z-index:9}
 .dr-bg.abrindo{animation:drFade .15s}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(600px,100vw);background:var(--bg);z-index:9;box-shadow:-12px 0 32px #00262033;display:flex;flex-direction:column}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(920px,100vw);background:var(--bg);z-index:9;box-shadow:-12px 0 32px #00262033;display:flex;flex-direction:column}
 .drawer.abrindo{animation:drIn .2s ease-out}
 @keyframes drIn{from{transform:translateX(40px);opacity:0}}
 @keyframes drFade{from{opacity:0}}
@@ -259,6 +259,24 @@ header .av{background:#f4efeb!important;color:#002620!important}
 .cli-cad .bar{flex:1;margin:0;min-width:50px;display:block}
 .cli-cad b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
 .cli-btns .btn{white-space:nowrap}
+.dr-tabs{flex-wrap:wrap;overflow:visible}
+.dr-tabs button{padding:8px 9px}
+.pill{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12px!important;color:var(--text)!important;cursor:pointer;background:#fff}
+.pill:has(input:checked){border-color:#002620;background:#efbb3c26}
+.atraso{color:#ef4444;font-weight:600}
+.alerta{color:#702b16;font-weight:600}
+.kp3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+@media (max-width:600px){.kp3{grid-template-columns:1fr 1fr}}
+.kp3 .cx{margin:0}
+.kv{font-size:18px;font-weight:700;margin-top:2px}
+.kv small{font-size:12px;font-weight:400;color:var(--muted)}
+.kp3 .cx.lnk{cursor:pointer;transition:border-color .15s}
+.kp3 .cx.lnk:hover{border-color:var(--cobre)}
+.etapa{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;font-size:13px;background:#fff}
+.etapa input{width:16px;height:16px;accent-color:#002620}
+.etapa .num{width:22px;height:22px;border-radius:50%;background:var(--creme);display:grid;place-items:center;font-size:11px;font-weight:700;color:#702b16;flex:none}
+.etapa.on{background:#00262008;border-color:#00262040}
+.etapa.on .num{background:#002620;color:var(--creme)}
 @media (max-width:600px){.dr-body{padding:12px}.ciclo-h .t{min-width:0}}
 </style>
 </head>
@@ -494,7 +512,7 @@ function card(c){
     <div class="cli-link ${temApp(c)?'':'sem'}">${usaPadrao(c)?'📦 App de pagamentos (padrão v'+APP_PADRAO_VERSAO+')':ARQ[c.id]?'📄 App guardado na central: '+esc(ARQ[c.id].nome):link?'🔗 '+esc(link):'⚠ Sem app cadastrado'}</div>
     <div class="cli-btns">
       <button class="btn pri sm" onclick="event.stopPropagation();abrirApp('${c.id}')">Abrir app</button>
-      <button class="btn sm" onclick="event.stopPropagation();abrirCadastro('${c.id}','geral')" title="Ciclos, metas, marcos e o que o cliente vê">Cadastro</button>
+      <button class="btn sm" onclick="event.stopPropagation();abrirCadastro('${c.id}','geral')" title="Contrato, metas, marcos, plano de ação, fechamentos e reuniões">Ficha</button>
       <button class="btn sm" onclick="event.stopPropagation();irPara('acessos','${c.id}')">Acessos</button>
       <button class="btn sm" onclick="event.stopPropagation();abrirForm('${c.id}')">Editar</button>
       <button class="btn sm" onclick="event.stopPropagation();duplicar('${c.id}')" title="Criar um novo cliente a partir deste">Duplicar</button>
@@ -535,7 +553,7 @@ function renderApp(app){
         ${outros.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${esc(x.nome)}</option>`).join('')}
       </select>
       ${arq?'':`<button class="btn sm" style="background:var(--brand);border-color:var(--brand)" onclick="abrirForm('${c.id}',true)" title="Guardar o arquivo do app dentro da central">📄 Carregar arquivo do app</button>`}
-      <button class="btn sm" onclick="abrirCadastro('${c.id}','geral')">📋 Cadastro</button>
+      <button class="btn sm" onclick="abrirCadastro('${c.id}','geral')">📋 Ficha</button>
       <button class="btn sm" onclick="irPara('acessos','${c.id}')">👥 Acessos (${n})</button>
       <button class="btn sm" onclick="renderApp(document.getElementById('app'))">↻ Recarregar</button>
       <a class="btn sm" href="${esc(abs)}" target="_blank" rel="noopener">Abrir em nova aba ↗</a>
@@ -972,6 +990,10 @@ const LIBERAR = [
   ['ciclo','Ciclo atual e progresso','Em que ciclo estamos e quanto das metas já foi concluído'],
   ['metas','Objetivos e metas','Os objetivos e metas de cada ciclo, com a situação de cada um'],
   ['marcos','Marcos conquistados','A linha do tempo das conquistas durante a assessoria'],
+  ['plano','Plano de ação','As atividades combinadas, principalmente as que dependem do cliente'],
+  ['processo','Processo do mês','Em que etapa está o fechamento do mês'],
+  ['fechamento','Fechamentos financeiros','Mês, saldo final e situação de cada fechamento'],
+  ['reunioes','Reuniões e combinados','Data das reuniões e os combinados (as anotações ficam só com você)'],
   ['recado','Recado da gestora','Uma mensagem sua que aparece no topo para o cliente'],
 ];
 let cadAberto = null, cadAba = 'geral';
@@ -982,6 +1004,9 @@ function cad(c){
   if(!Array.isArray(k.marcos)) k.marcos = [];
   if(!k.liberar) k.liberar = {resumo:true, ciclo:true, metas:true, marcos:true, recado:false};
   if(typeof k.recado!=='string') k.recado = '';
+  if(!k.contrato || typeof k.contrato!=='object') k.contrato = {servicos:[], outro:'', valor:0, renovacao:'', obs:''};
+  ['plano','fechamentos','reunioes'].forEach(x=>{ if(!Array.isArray(k[x])) k[x] = []; });
+  if(!k.processo || typeof k.processo!=='object') k.processo = {};
   k.ciclos.forEach(ci=>{ if(!Array.isArray(ci.itens)) ci.itens = []; });
   return k;
 }
@@ -1002,6 +1027,7 @@ function nomeCiclo(k, id){ return (k.ciclos.find(x=>x.id===id)||{}).nome || ''; 
 
 function abrirCadastro(id, aba){
   if(!achar(id)) return;
+  if(cadAberto!==id) procMes = null;
   cadAberto = id; if(aba) cadAba = aba;
   renderCad();
 }
@@ -1014,31 +1040,64 @@ function renderCad(){
   const k = cad(c);
   const rolagem = document.querySelector('.dr-body')?.scrollTop || 0;
   const ab = el.innerHTML ? '' : 'abrindo';
-  const abas = [['geral','Visão geral'],['metas',`Ciclos e metas (${k.ciclos.length})`],['marcos',`Marcos (${k.marcos.length})`],['cliente','O que o cliente vê']];
+  const pend = k.plano.filter(x=>!x.done).length;
+  const abas = [['geral','Visão geral'],['contrato','Contrato'],['metas',`Ciclos e metas (${k.ciclos.length})`],['marcos',`Marcos (${k.marcos.length})`],['plano',`Plano de ação${pend?' ('+pend+')':''}`],['fechamentos','Fechamentos'],['processo','Processo mensal'],['reunioes',`Reuniões (${k.reunioes.length})`],['cliente','O que o cliente vê']];
   el.innerHTML = `
   <div class="dr-bg ${ab}" onclick="fecharCadastro()"></div>
   <aside class="drawer ${ab}" role="dialog" aria-label="Cadastro de ${esc(c.nome)}">
     <div class="dr-h">
       <div class="dr-top">
         <div class="av">${esc(iniciais(c.nome))}</div>
-        <div style="min-width:0"><small>Cadastro do cliente</small><h3>${esc(c.nome)}</h3></div>
+        <div style="min-width:0"><small>Ficha do cliente</small><h3>${esc(c.nome)}</h3></div>
         <button class="dr-x" onclick="fecharCadastro()" title="Fechar (Esc)">×</button>
       </div>
       <div class="dr-tabs">${abas.map(([a,n])=>`<button class="${cadAba===a?'on':''}" onclick="abaCad('${a}')">${n}</button>`).join('')}</div>
     </div>
-    <div class="dr-body">${cadAba==='metas'?cadMetas(c,k):cadAba==='marcos'?cadMarcos(c,k):cadAba==='cliente'?cadCliente(c,k):cadGeral(c,k)}</div>
+    <div class="dr-body">${({metas:cadMetas,marcos:cadMarcos,cliente:cadCliente,contrato:cadContrato,plano:cadPlano,fechamentos:cadFechamentos,processo:cadProcesso,reunioes:cadReunioes}[cadAba]||cadGeral)(c,k)}</div>
   </aside>`;
   document.body.style.overflow = 'hidden';
   const b = el.querySelector('.dr-body'); if(b) b.scrollTop = rolagem;
 }
 
-/* aba Visão geral */
+/* aba Visão geral: todos os pontos importantes do cliente */
 function cadGeral(c, k){
   const ci = cicloAtual(k), pr = ci ? progresso(ci) : null;
   const ult = [...k.marcos].sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,3);
+  const h = hojeISO(), ct = k.contrato, dr = diasAte(ct.renovacao);
+  const pend = k.plano.filter(x=>!x.done), atras = pend.filter(x=>x.prazo && x.prazo < h);
+  const fe = [...k.fechamentos].sort((a,b)=>(b.mes||'').localeCompare(a.mes||''))[0];
+  const st = k.processo[mesAtual()] || {}, et = ETAPAS.filter(([e])=>st[e]).length;
+  const rs = [...k.reunioes].sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+  const prox = rs.find(r=>r.data>=h), ultR = [...rs].reverse().find(r=>r.data<h);
   const n = pessoasDo(c.id).length;
-  const lib = LIBERAR.filter(([x])=>k.liberar[x]).length;
   return `
+  <div class="kp3">
+    <div class="cx lnk" onclick="abaCad('contrato')"><div class="rot">Contrato</div><div class="kv">${ct.valor?moeda(ct.valor)+'<small>/mês</small>':'—'}</div>
+      <div class="meta">${ct.renovacao?`Renova ${dataCurta(ct.renovacao)} <span class="${dr<0?'atraso':dr<=30?'alerta':''}">(${dr<0?'venceu':dr===0?'hoje':dr+' dias'})</span>`:'Sem data de renovação'}</div></div>
+    <div class="cx lnk" onclick="abaCad('metas')"><div class="rot">Ciclo atual</div><div class="kv">${ci&&pr.t?pr.p+'%':'—'}</div>
+      <div class="meta">${ci?esc(ci.nome)+(pr.t?` · ${pr.f}/${pr.t} metas`:''):'Nenhum ciclo'}</div></div>
+    <div class="cx lnk" onclick="abaCad('plano')"><div class="rot">Plano de ação</div><div class="kv">${pend.length}<small> pendente${pend.length===1?'':'s'}</small></div>
+      <div class="meta">${pend.length?`${pend.filter(x=>x.resp!=='cliente').length} comigo · ${pend.filter(x=>x.resp==='cliente').length} do cliente${atras.length?` · <span class="atraso">${atras.length} atrasada${atras.length>1?'s':''}</span>`:''}`:k.plano.length?'Tudo concluído':'Nenhuma atividade'}</div></div>
+    <div class="cx lnk" onclick="abaCad('fechamentos')"><div class="rot">Último fechamento</div><div class="kv">${fe?esc(mesNome(fe.mes)):'—'}</div>
+      <div class="meta">${fe?`${fe.status==='fechado'?'Fechado':'<span class="alerta">Com pendência</span>'} · <span class="${Math.abs(fe.erro)>=0.01?'atraso':''}">erro ${moeda(fe.erro)}</span>`:'Nenhum registrado'}</div></div>
+    <div class="cx lnk" onclick="procMes=null;abaCad('processo')"><div class="rot">Processo de ${esc(mesNome(mesAtual()).split(' ')[0].toLowerCase())}</div><div class="kv">${et}/${ETAPAS.length}<small> etapas</small></div>
+      <div class="bar"><i style="width:${et/ETAPAS.length*100}%"></i></div></div>
+    <div class="cx lnk" onclick="abaCad('reunioes')"><div class="rot">${prox?'Próxima reunião':'Última reunião'}</div><div class="kv">${prox?dataCurta(prox.data):ultR?dataCurta(ultR.data):'—'}</div>
+      <div class="meta">${prox?esc(prox.titulo)+(prox.hora?' · '+esc(prox.hora):''):ultR?esc(ultR.titulo):'Nenhuma reunião'}</div></div>
+  </div>
+  ${atras.length?`<div class="cx" style="border-color:#ef444466"><div class="rot" style="color:#ef4444">Atrasadas no plano de ação</div>${atras.map(x=>`<div class="meta" style="font-size:13px;color:var(--text)">• ${esc(x.titulo)} <span class="atraso">(${dataCurta(x.prazo)}, ${x.resp==='cliente'?'do cliente':'minha'})</span></div>`).join('')}</div>`:''}
+  ${ci?`<div class="cx">
+    <div class="cx-h"><h4>Ciclo atual</h4><div class="spacer"></div><button class="btn sm" onclick="abaCad('metas')">Ver metas</button></div>
+    <div class="rot">${esc(ci.nome)} · ${periodo(ci)}</div>
+    ${ci.foco?`<div class="ciclo-foco">${esc(ci.foco)}</div>`:''}
+    <div class="bar" style="margin-top:10px"><i style="width:${pr.p}%"></i></div>
+    <div class="meta">${pr.t?`${pr.f} de ${pr.t} objetivos e metas concluídos (${pr.p}%)`:'Nenhum objetivo ou meta neste ciclo ainda.'}</div>
+  </div>`:`<div class="cx vazio">Nenhum ciclo cadastrado. <button class="btn pri sm" onclick="formCiclo('${c.id}')">+ Criar o primeiro ciclo</button></div>`}
+  <div class="cx">
+    <div class="cx-h"><h4>Últimos marcos</h4><div class="spacer"></div><button class="btn sm" onclick="formMarco('${c.id}')">+ Marco</button></div>
+    ${ult.length?`<div class="tl">${ult.map(m=>marcoHtml(c,k,m,false)).join('')}</div>${k.marcos.length>3?`<button class="add" style="padding:4px 0" onclick="abaCad('marcos')">Ver todos os ${k.marcos.length} marcos →</button>`:''}`
+    :'<div class="vazio">Nenhum marco registrado ainda.</div>'}
+  </div>
   <div class="cx">
     <div class="cx-h"><h4>Dados da empresa</h4><div class="spacer"></div><button class="btn sm" onclick="abrirForm('${c.id}')">Editar</button></div>
     <dl class="dl">
@@ -1046,26 +1105,10 @@ function cadGeral(c, k){
       <dt>CNPJ / CPF</dt><dd>${esc(c.cnpj||'—')}</dd>
       <dt>Responsável</dt><dd>${esc(c.responsavel||'—')}</dd>
       <dt>Contato</dt><dd>${esc([c.email,c.telefone].filter(Boolean).join(' · ')||'—')}</dd>
-      <dt>Situação</dt><dd>${c.status==='ativo'?'Ativo':c.status==='pausado'?'Pausado':'Encerrado'}</dd>
-      <dt>Início da assessoria</dt><dd><input type="date" value="${esc(k.inicio||'')}" onchange="setInicio('${c.id}',this.value)" style="padding:3px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px"></dd>
+      <dt>Serviços</dt><dd>${esc(servicosTxt(k)||'—')}</dd>
+      <dt>Em assessoria desde</dt><dd>${k.inicio?dataCurta(k.inicio):'—'}</dd>
+      <dt>Acesso ao app</dt><dd>${n?`${n} pessoa${n>1?'s':''}`:'Ninguém'} · <a href="#" onclick="event.preventDefault();abaCad('cliente')">o que o cliente vê</a></dd>
     </dl>
-  </div>
-  <div class="cx">
-    <div class="cx-h"><h4>Ciclo atual</h4><div class="spacer"></div>${ci?`<button class="btn sm" onclick="abaCad('metas')">Ver metas</button>`:''}</div>
-    ${ci?`<div class="rot">${esc(ci.nome)} · ${periodo(ci)}</div>
-      ${ci.foco?`<div class="ciclo-foco">${esc(ci.foco)}</div>`:''}
-      <div class="bar" style="margin-top:10px"><i style="width:${pr.p}%"></i></div>
-      <div class="meta">${pr.t?`${pr.f} de ${pr.t} objetivos e metas concluídos (${pr.p}%)`:'Nenhum objetivo ou meta neste ciclo ainda.'}</div>`
-    :`<div class="vazio">Nenhum ciclo cadastrado.<br><br><button class="btn pri sm" onclick="formCiclo('${c.id}')">+ Criar o primeiro ciclo</button></div>`}
-  </div>
-  <div class="cx">
-    <div class="cx-h"><h4>Últimos marcos</h4><div class="spacer"></div><button class="btn sm" onclick="formMarco('${c.id}')">+ Marco</button></div>
-    ${ult.length?`<div class="tl">${ult.map(m=>marcoHtml(c,k,m,false)).join('')}</div>${k.marcos.length>3?`<button class="add" style="padding:4px 0" onclick="abaCad('marcos')">Ver todos os ${k.marcos.length} marcos →</button>`:''}`
-    :'<div class="vazio">Nenhum marco registrado ainda.</div>'}
-  </div>
-  <div class="cx">
-    <div class="cx-h"><h4>Acesso do cliente</h4><div class="spacer"></div><button class="btn sm" onclick="abaCad('cliente')">Ajustar</button></div>
-    <div class="meta" style="font-size:13px">${n?`${n} pessoa${n>1?'s':''} com acesso ao app`:'Ninguém com acesso ao app ainda'} · ${lib} de ${LIBERAR.length} áreas do cadastro liberadas</div>
   </div>`;
 }
 function setInicio(id, v){ cad(achar(id)).inicio = v; save(); render(); }
@@ -1295,11 +1338,15 @@ function visaoCliente(c){
     ciclo: L.ciclo && atual ? atual : null,
     ciclos: L.metas ? ciclos : [],
     marcos: L.marcos ? k.marcos.filter(m=>m.visivel!==false).sort((a,b)=>(b.data||'').localeCompare(a.data||'')) : [],
+    plano: L.plano ? k.plano.filter(x=>x.visivel!==false).sort((a,b)=>(a.done-b.done)||(a.prazo||'9999').localeCompare(b.prazo||'9999')) : [],
+    processo: L.processo ? (k.processo[mesAtual()]||{}) : null,
+    fechamentos: L.fechamento ? k.fechamentos.filter(x=>x.visivel!==false).sort((a,b)=>(b.mes||'').localeCompare(a.mes||'')).slice(0,3) : [],
+    reunioes: L.reunioes ? k.reunioes.filter(x=>x.visivel!==false).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,5) : [],
   };
 }
 function previaCliente(c, k){
   const v = visaoCliente(c);
-  const nada = !v.resumo && !v.recado && !v.ciclo && !v.ciclos.length && !v.marcos.length;
+  const nada = !v.resumo && !v.recado && !v.ciclo && !v.ciclos.length && !v.marcos.length && !v.plano.length && !v.processo && !v.fechamentos.length && !v.reunioes.length;
   const pr = v.ciclo ? progresso(v.ciclo) : null;
   return `<div class="prev">
     <div class="prev-h"><small>Minha assessoria · Renata Campos</small><div>${esc(c.nome)}</div></div>
@@ -1312,16 +1359,226 @@ function previaCliente(c, k){
       ${v.ciclos.filter(ci=>ci.itens.length).map(ci=>`<div class="cx" style="padding:0;overflow:hidden"><div style="padding:12px 14px"><div class="rot">${situacaoCiclo(ci)==='atual'?'Objetivos e metas do ciclo atual':'Objetivos e metas'}</div><b>${esc(ci.nome)}</b></div>
         <div class="itens">${ci.itens.map(it=>`<div class="it"><span class="ck ${it.status||'planejado'}" style="cursor:default">${it.status==='concluido'?'✓':it.status==='nao_atingido'?'×':''}</span>
           <div class="txt"><b><span class="tipo">${it.tipo==='meta'?'Meta':'Objetivo'}</span>${esc(it.titulo)}</b>${it.indicador?`<div>${esc(it.indicador)}</div>`:''}<div>${ST_META[it.status||'planejado'].nome}</div></div></div>`).join('')}</div></div>`).join('')}
+      ${v.processo?`<div class="cx"><div class="rot">Processo de ${esc(mesNome(mesAtual()))}</div>${(()=>{const d=ETAPAS.filter(([e])=>v.processo[e]).length; const prox=ETAPAS.find(([e])=>!v.processo[e]); return `<div class="bar"><i style="width:${d/ETAPAS.length*100}%"></i></div><div class="meta">${d} de ${ETAPAS.length} etapas${prox?' · agora: '+prox[1].toLowerCase():' · concluído'}</div>`;})()}</div>`:''}
+      ${v.plano.length?`<div class="cx" style="padding:0;overflow:hidden"><div style="padding:12px 14px"><div class="rot">Plano de ação</div><b>${v.plano.filter(x=>!x.done&&x.resp==='cliente').length} pendência(s) com você</b></div><div class="itens">${v.plano.map(x=>`<div class="it"><span class="ck ${x.done?'concluido':''}" style="cursor:default">${x.done?'✓':''}</span><div class="txt"><b style="${x.done?'text-decoration:line-through;opacity:.7':''}">${esc(x.titulo)}</b><div>${x.resp==='cliente'?'Com você':'Com a gestora'}${x.prazo?' · prazo '+dataCurta(x.prazo):''}</div></div></div>`).join('')}</div></div>`:''}
+      ${v.fechamentos.length?`<div class="cx"><div class="rot">Fechamentos</div>${v.fechamentos.map(f=>`<div class="lib-l"><div class="txt"><b>${esc(mesNome(f.mes))}</b><div>${f.status==='fechado'?'Fechado':'Com pendência'} · saldo final ${moeda(f.saldo)}</div></div></div>`).join('')}</div>`:''}
+      ${v.reunioes.length?`<div class="cx"><div class="rot">Reuniões e combinados</div>${v.reunioes.map(r=>`<div class="lib-l"><div class="txt"><b>${dataCurta(r.data)} · ${esc(r.titulo)}</b>${r.combinados?`<div style="white-space:pre-line">${esc(r.combinados)}</div>`:''}</div></div>`).join('')}</div>`:''}
       ${v.marcos.length?`<div class="cx"><div class="rot" style="margin-bottom:10px">Marcos conquistados</div><div class="tl">${v.marcos.map(m=>marcoHtml(c,k,m,false)).join('')}</div></div>`:''}
     </div>
   </div>`;
 }
+/* ---------- ficha do cliente: contrato, plano de ação, fechamentos, processo mensal e reuniões ---------- */
+const SERVICOS = ['Assessoria Financeira','Assessoria PJ e PF','Consultoria Financeira','Código Financeiro Essencial','Código Financeiro Premium','Diagnóstico Financeiro','Consultoria Precificação'];
+const ETAPAS = [
+  ['solicitacaoDocumentos','Solicitação de documentos'],
+  ['fechamentoIniciado','Fechamento iniciado'],
+  ['apresentacaoIniciada','Apresentação iniciada'],
+  ['agendamentoReuniao','Agendamento de reunião'],
+  ['apresentacaoRealizada','Apresentação realizada'],
+  ['organizacaoDocumentos','Organização de documentos'],
+  ['cobranca','Cobrança'],
+];
+const mesAtual = () => hojeISO().slice(0,7);
+function mesNome(ym){ if(!ym) return ''; const d = new Date(ym+'-15T12:00:00'); const s = d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}); return s.charAt(0).toUpperCase()+s.slice(1); }
+function moeda(v){ return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function numBR(s){ s = String(s||'').trim(); if(!s) return 0; if(s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); return Number(s)||0; }
+function diasAte(iso){ if(!iso) return null; return Math.round((new Date(iso+'T12:00:00') - new Date(hojeISO()+'T12:00:00'))/86400000); }
+function confirma2(btnId){ const b = document.getElementById(btnId); if(b.dataset.ok!=='1'){ b.dataset.ok='1'; b.textContent='Clique de novo para confirmar'; b.style.background='#ef444414'; return false; } return true; }
+function modalBase(titulo, corpo, rodape){
+  document.getElementById('modal').innerHTML = `<div class="overlay" onclick="if(event.target===this)fechar()"><div class="modal"><h3>${titulo}</h3><div class="form">${corpo}</div><div class="actions">${rodape}</div></div></div>`;
+  setTimeout(()=>{ const i = document.querySelector('#modal input:not([type=checkbox]),#modal textarea'); if(i) i.focus(); }, 30);
+}
+function chkVis(id, on, txt){ return `<label class="full"><span style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:13px"><input type="checkbox" id="${id}" ${on!==false?'checked':''}> ${txt||'O cliente pode ver'}</span></label>`; }
+function rodape(excluirFn, salvarFn, novo){ return `${excluirFn?`<button class="btn bad" id="btnExc" onclick="${excluirFn}">Excluir</button><div class="spacer"></div>`:''}<button class="btn" onclick="fechar()">Cancelar</button><button class="btn pri" onclick="${salvarFn}">${novo?'Adicionar':'Salvar'}</button>`; }
+function depoisSalvar(msg){ save(); fechar(); renderCad(); renderGridSeTiver(); if(msg) toast(msg); }
+
+/* Contrato */
+function servicosTxt(k){ const l = [...(k.contrato.servicos||[])]; if(k.contrato.outro) l.push(k.contrato.outro); return l.join(', '); }
+function cadContrato(c, k){
+  const ct = k.contrato, dr = diasAte(ct.renovacao);
+  return `<div class="cx">
+    <div class="cx-h"><h4>Dados do contrato</h4><div class="spacer"></div><button class="btn sm" onclick="formContrato('${c.id}')">Editar</button></div>
+    <dl class="dl">
+      <dt>Serviços</dt><dd>${esc(servicosTxt(k)||'—')}</dd>
+      <dt>Valor mensal</dt><dd>${ct.valor?moeda(ct.valor):'—'}</dd>
+      <dt>Início do contrato</dt><dd>${k.inicio?dataCurta(k.inicio):'—'}</dd>
+      <dt>Renovação</dt><dd>${ct.renovacao?dataCurta(ct.renovacao)+(dr!==null?` <span class="${dr<0?'atraso':dr<=30?'alerta':'meta'}">(${dr<0?'venceu há '+(-dr)+' dias':dr===0?'hoje':'em '+dr+' dias'})</span>`:''):'—'}</dd>
+      <dt>Observações</dt><dd style="white-space:pre-line">${esc(ct.obs||'—')}</dd>
+    </dl>
+  </div>
+  <div class="meta">Os dados do contrato são só seus. Não aparecem para o cliente.</div>`;
+}
+function formContrato(cid){
+  const k = cad(achar(cid)), ct = k.contrato, sel = new Set(ct.servicos||[]);
+  modalBase('Dados do contrato', `
+    <div class="full" style="font-size:12px;color:var(--muted)">Serviços contratados
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${SERVICOS.map(s=>`<label class="pill"><input type="checkbox" class="ct-sv" value="${esc(s)}" ${sel.has(s)?'checked':''}> ${esc(s)}</label>`).join('')}</div></div>
+    <label class="full">Outro serviço<input id="ct_outro" value="${esc(ct.outro||'')}" placeholder="Descreva, se houver"></label>
+    <label>Valor mensal (R$)<input id="ct_valor" inputmode="decimal" value="${ct.valor?String(ct.valor).replace('.',','):''}" placeholder="0,00"></label>
+    <label>Início do contrato<input id="ct_inicio" type="date" value="${esc(k.inicio||'')}"></label>
+    <label>Renovação<input id="ct_renovacao" type="date" value="${esc(ct.renovacao||'')}"></label>
+    <label class="full">Observações<textarea id="ct_obs">${esc(ct.obs||'')}</textarea></label>`,
+    rodape(null, `salvarContrato('${cid}')`));
+}
+function salvarContrato(cid){
+  const k = cad(achar(cid)), v = x => document.getElementById('ct_'+x).value.trim();
+  k.contrato = {servicos:[...document.querySelectorAll('.ct-sv:checked')].map(x=>x.value), outro:v('outro'), valor:numBR(v('valor')), renovacao:v('renovacao'), obs:v('obs')};
+  k.inicio = v('inicio');
+  depoisSalvar('Contrato salvo');
+}
+
+/* Plano de ação */
+function cadPlano(c, k){
+  const it = [...k.plano].sort((a,b)=>(a.done-b.done) || (a.prazo||'9999').localeCompare(b.prazo||'9999'));
+  const t = it.length, f = it.filter(x=>x.done).length, p = t?Math.round(f*100/t):0;
+  const linha = x => { const atras = !x.done && x.prazo && x.prazo < hojeISO();
+    return `<div class="it ${x.visivel===false?'oculto':''}">
+      <button class="ck ${x.done?'concluido':''}" title="${x.done?'Concluída · clique para reabrir':'Clique para concluir'}" onclick="togglePlano('${c.id}','${x.id}')">${x.done?'✓':''}</button>
+      <div class="txt"><b style="${x.done?'text-decoration:line-through;opacity:.7':''}">${esc(x.titulo)}</b>
+        <div><span class="tipo" style="background:${x.resp==='cliente'?'#efbb3c33':'#00262012'}">${x.resp==='cliente'?'Do cliente':'Minha'}</span>${x.prazo?`<span class="${atras?'atraso':''}">prazo ${dataCurta(x.prazo)}${atras?' · atrasada':''}</span>`:'sem prazo'}</div>
+        ${x.notas?`<div>${esc(x.notas)}</div>`:''}</div>
+      ${btnVis(`visGen('${c.id}','plano','${x.id}')`, x.visivel!==false)}
+      <button class="ic" title="Editar" onclick="formPlano('${c.id}','${x.id}')">✎</button></div>`; };
+  return `<div class="toolbar" style="margin-bottom:12px">
+    <div class="meta" style="flex:1;min-width:200px">${t?`${f} de ${t} concluídas · ${p}%`:'As atividades combinadas com o cliente: as suas e as que dependem dele.'}</div>
+    <button class="btn pri sm" onclick="formPlano('${c.id}')">+ Nova atividade</button></div>
+    ${t?`<div class="bar" style="margin:-4px 0 12px"><i style="width:${p}%"></i></div>
+    ${['gestora','cliente'].map(r=>{ const l = it.filter(x=>(x.resp||'gestora')===r); return l.length?`<div class="ciclo"><div class="ciclo-h"><div class="t"><div class="rot">${r==='cliente'?'Com o cliente':'Comigo'}</div><b>${l.filter(x=>!x.done).length} pendente(s)</b></div></div><div class="itens">${l.map(linha).join('')}</div></div>`:''; }).join('')}`
+    :'<div class="cx vazio">Nenhuma atividade no plano de ação ainda.</div>'}`;
+}
+function togglePlano(cid, id){ const x = cad(achar(cid)).plano.find(p=>p.id===id); x.done = !x.done; x.concluidoEm = x.done ? hojeISO() : ''; save(); renderCad(); }
+function visGen(cid, lista, id){ const x = cad(achar(cid))[lista].find(p=>p.id===id); x.visivel = x.visivel===false; save(); renderCad(); }
+function formPlano(cid, id){
+  const x = id ? cad(achar(cid)).plano.find(p=>p.id===id) : {titulo:'', resp:'gestora', prazo:'', done:false, notas:'', visivel:true};
+  modalBase(id?'Editar atividade':'Nova atividade do plano de ação', `
+    <label class="full">Atividade *<input id="pa_titulo" value="${esc(x.titulo)}" placeholder="Ex.: Enviar extratos de outubro"></label>
+    <label>Responsável<select id="pa_resp"><option value="gestora" ${x.resp!=='cliente'?'selected':''}>Minha</option><option value="cliente" ${x.resp==='cliente'?'selected':''}>Do cliente</option></select></label>
+    <label>Prazo<input id="pa_prazo" type="date" value="${esc(x.prazo||'')}"></label>
+    <label>Situação<select id="pa_done"><option value="0" ${!x.done?'selected':''}>Pendente</option><option value="1" ${x.done?'selected':''}>Concluída</option></select></label>
+    <label class="full">Notas<textarea id="pa_notas">${esc(x.notas||'')}</textarea></label>
+    ${chkVis('pa_vis', x.visivel)}`,
+    rodape(id?`excluirGen('${cid}','plano','${id}')`:null, `salvarPlano('${cid}',${id?`'${id}'`:'null'})`, !id));
+}
+function salvarPlano(cid, id){
+  const v = x => document.getElementById('pa_'+x).value.trim();
+  if(!v('titulo')) return toast('Escreva a atividade.');
+  const k = cad(achar(cid)), done = v('done')==='1';
+  const d = {titulo:v('titulo'), resp:v('resp'), prazo:v('prazo'), done, notas:v('notas'), visivel:document.getElementById('pa_vis').checked};
+  if(id){ const x = k.plano.find(p=>p.id===id); if(done && !x.done) d.concluidoEm = hojeISO(); Object.assign(x, d); }
+  else k.plano.push({id:uid(), criadoEm:new Date().toISOString(), ...(done?{concluidoEm:hojeISO()}:{}), ...d});
+  depoisSalvar(id?'Atividade salva':'Atividade adicionada');
+}
+function excluirGen(cid, lista, id){ if(!confirma2('btnExc')) return; const k = cad(achar(cid)); k[lista] = k[lista].filter(x=>x.id!==id); depoisSalvar('Excluído'); }
+
+/* Fechamento financeiro */
+function cadFechamentos(c, k){
+  const l = [...k.fechamentos].sort((a,b)=>(b.mes||'').localeCompare(a.mes||'')), u = l[0];
+  return `<div class="toolbar" style="margin-bottom:12px">
+    <div class="meta" style="flex:1;min-width:200px">Depois de fechar o mês do cliente, registre aqui o resultado.</div>
+    <button class="btn pri sm" onclick="formFech('${c.id}')">+ Novo fechamento</button></div>
+    ${u?`<div class="kp3">
+      <div class="cx"><div class="rot">Último mês fechado</div><div class="kv">${esc(mesNome(u.mes))}</div></div>
+      <div class="cx"><div class="rot">Erro de conciliação</div><div class="kv ${Math.abs(u.erro)>=0.01?'atraso':''}">${moeda(u.erro)}</div></div>
+      <div class="cx"><div class="rot">Saldo final real</div><div class="kv">${moeda(u.saldo)}</div></div></div>
+    <div class="ciclo"><div class="itens" style="border-top:none">${l.map(f=>`<div class="it ${f.visivel===false?'oculto':''}">
+      <span class="ck ${f.status==='fechado'?'concluido':'andamento'}" style="cursor:default">${f.status==='fechado'?'✓':''}</span>
+      <div class="txt"><b>${esc(mesNome(f.mes))}</b> <span class="tag ${f.status==='fechado'?'ok':'blk'}">${f.status==='fechado'?'Fechado':'Com pendência'}</span>
+        <div>${f.entradas||0} entradas · ${f.saidas||0} saídas · fluxo livre ${moeda(f.fluxo)} · saldo ${moeda(f.saldo)} · <span class="${Math.abs(f.erro)>=0.01?'atraso':''}">erro ${moeda(f.erro)}</span></div>
+        ${f.detalhes?`<div style="white-space:pre-line">${esc(f.detalhes)}</div>`:''}</div>
+      ${btnVis(`visGen('${c.id}','fechamentos','${f.id}')`, f.visivel!==false)}
+      <button class="ic" title="Editar" onclick="formFech('${c.id}','${f.id}')">✎</button></div>`).join('')}</div></div>`
+    :'<div class="cx vazio">Nenhum fechamento registrado ainda.</div>'}`;
+}
+function formFech(cid, id){
+  const f = id ? cad(achar(cid)).fechamentos.find(x=>x.id===id) : {mes:mesAtual(), status:'fechado', entradas:'', saidas:'', fluxo:'', saldo:'', erro:0, detalhes:'', visivel:true};
+  const n = v => v===''||v==null ? '' : String(v).replace('.',',');
+  modalBase(id?'Editar fechamento':'Novo fechamento', `
+    <label>Mês de referência<input id="fc_mes" type="month" value="${esc(f.mes||'')}"></label>
+    <label>Situação<select id="fc_status"><option value="fechado" ${f.status==='fechado'?'selected':''}>Fechado</option><option value="pendente" ${f.status!=='fechado'?'selected':''}>Com pendência</option></select></label>
+    <label>Lançamentos em entradas<input id="fc_entradas" type="number" min="0" value="${esc(f.entradas)}"></label>
+    <label>Lançamentos em saídas<input id="fc_saidas" type="number" min="0" value="${esc(f.saidas)}"></label>
+    <label>Fluxo de caixa livre (R$)<input id="fc_fluxo" inputmode="decimal" value="${n(f.fluxo)}"></label>
+    <label>Saldo final real (R$)<input id="fc_saldo" inputmode="decimal" value="${n(f.saldo)}"></label>
+    <label class="full">Erro de conciliação (R$)<input id="fc_erro" inputmode="decimal" value="${n(f.erro)}"></label>
+    <label class="full">Decomposição do erro, saldos por conta e pendências<textarea id="fc_detalhes" placeholder="Ex.: Saldo inicial da conta X divergente em R$ 12,40…">${esc(f.detalhes||'')}</textarea></label>
+    ${chkVis('fc_vis', f.visivel, 'O cliente pode ver este fechamento')}`,
+    rodape(id?`excluirGen('${cid}','fechamentos','${id}')`:null, `salvarFech('${cid}',${id?`'${id}'`:'null'})`, !id));
+}
+function salvarFech(cid, id){
+  const v = x => document.getElementById('fc_'+x).value.trim();
+  if(!v('mes')) return toast('Escolha o mês.');
+  const k = cad(achar(cid));
+  const d = {mes:v('mes'), status:v('status'), entradas:parseInt(v('entradas'))||0, saidas:parseInt(v('saidas'))||0, fluxo:numBR(v('fluxo')), saldo:numBR(v('saldo')), erro:numBR(v('erro')), detalhes:v('detalhes'), visivel:document.getElementById('fc_vis').checked};
+  if(id) Object.assign(k.fechamentos.find(x=>x.id===id), d); else k.fechamentos.push({id:uid(), criadoEm:new Date().toISOString(), ...d});
+  depoisSalvar('Fechamento salvo');
+}
+
+/* Processo mensal */
+let procMes = null;
+function cadProcesso(c, k){
+  const m = procMes || mesAtual(), st = k.processo[m] || {};
+  const feitos = ETAPAS.filter(([e])=>st[e]).length;
+  const meses = Object.keys(k.processo).filter(x=>x!==m).sort().reverse().slice(0,12);
+  return `<div class="cx">
+    <div class="cx-h"><h4>${esc(mesNome(m))}</h4><div class="spacer"></div>
+      <button class="ic" title="Mês anterior" onclick="mudaMesProc(-1)">‹</button><input type="month" value="${m}" onchange="procMes=this.value||null;renderCad()" style="padding:3px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px"><button class="ic" title="Próximo mês" onclick="mudaMesProc(1)">›</button></div>
+    <div class="bar"><i style="width:${feitos/ETAPAS.length*100}%"></i></div><div class="meta" style="margin-bottom:8px">${feitos} de ${ETAPAS.length} etapas</div>
+    ${ETAPAS.map(([e,n],i)=>`<label class="etapa ${st[e]?'on':''}"><input type="checkbox" ${st[e]?'checked':''} onchange="setEtapa('${c.id}','${m}','${e}',this.checked)"><span class="num">${i+1}</span>${n}</label>`).join('')}
+  </div>
+  ${meses.length?`<div class="cx"><div class="cx-h"><h4>Histórico</h4></div>${meses.map(x=>{ const s = k.processo[x]||{}, d = ETAPAS.filter(([e])=>s[e]).length; return `<div class="lib-l" style="cursor:pointer" onclick="procMes='${x}';renderCad()"><div class="txt"><b>${esc(mesNome(x))}</b></div><span class="bar" style="width:140px;display:block;margin:0"><i style="width:${d/ETAPAS.length*100}%"></i></span><span class="meta">${d}/${ETAPAS.length}</span></div>`; }).join('')}</div>`:''}`;
+}
+function mudaMesProc(n){ const [a,m] = (procMes||mesAtual()).split('-').map(Number); const d = new Date(a, m-1+n, 15); procMes = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); renderCad(); }
+function setEtapa(cid, m, e, on){ const k = cad(achar(cid)); k.processo[m] = k.processo[m] || {}; k.processo[m][e] = on; save(); renderCad(); }
+
+/* Reuniões */
+function cadReunioes(c, k){
+  const h = hojeISO(), l = [...k.reunioes].sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  const prox = l.filter(r=>r.data>=h).reverse(), pass = l.filter(r=>!(r.data>=h));
+  const card = r => `<div class="mc ${r.visivel===false?'oculto':''}"><div class="mc-c"><div class="mc-top"><div class="txt">
+    <div class="mc-d">${dataCurta(r.data)}${r.hora?' · '+esc(r.hora):''}${r.data>=h?' · agendada':''}</div>
+    <div class="mc-t">${esc(r.titulo)}</div>
+    ${r.combinados?`<div class="mc-x"><b style="color:var(--text)">Combinados:</b> ${esc(r.combinados)}</div>`:''}
+    ${r.notas?`<div class="mc-x" style="opacity:.8"><b style="color:var(--text)">Anotações (só você):</b> ${esc(r.notas)}</div>`:''}
+    ${linkSeguro(r.link)?`<a class="cli-link" href="${esc(linkSeguro(r.link))}" target="_blank" rel="noopener">🎥 Gravação ↗</a>`:''}</div>
+    ${btnVis(`visGen('${c.id}','reunioes','${r.id}')`, r.visivel!==false)}<button class="ic" title="Editar" onclick="formReuniao('${c.id}','${r.id}')">✎</button>
+  </div></div></div>`;
+  return `<div class="toolbar" style="margin-bottom:12px">
+    <div class="meta" style="flex:1;min-width:200px">Reuniões com o cliente. O cliente pode ver só os combinados; as anotações são suas.</div>
+    <button class="btn pri sm" onclick="formReuniao('${c.id}')">+ Nova reunião</button></div>
+    ${prox.length?`<div class="rot">Próximas</div><div class="tl" style="margin-bottom:8px">${prox.map(card).join('')}</div>`:''}
+    ${pass.length?`<div class="rot">Realizadas</div><div class="tl">${pass.map(card).join('')}</div>`:''}
+    ${!l.length?'<div class="cx vazio">Nenhuma reunião registrada.</div>':''}`;
+}
+function formReuniao(cid, id){
+  const r = id ? cad(achar(cid)).reunioes.find(x=>x.id===id) : {data:hojeISO(), hora:'', titulo:'', link:'', notas:'', combinados:'', visivel:true};
+  modalBase(id?'Editar reunião':'Nova reunião', `
+    <label class="full">Título<input id="rn_titulo" value="${esc(r.titulo)}" placeholder="Ex.: Apresentação do fechamento de outubro"></label>
+    <label>Data<input id="rn_data" type="date" value="${esc(r.data||'')}"></label>
+    <label>Hora<input id="rn_hora" type="time" value="${esc(r.hora||'')}"></label>
+    <label class="full">Link da gravação (Fathom, Meet…)<input id="rn_link" value="${esc(r.link||'')}" placeholder="https://"></label>
+    <label class="full">Combinados / próximos passos<textarea id="rn_combinados">${esc(r.combinados||'')}</textarea></label>
+    <label class="full">Anotações (só você vê)<textarea id="rn_notas">${esc(r.notas||'')}</textarea></label>
+    ${chkVis('rn_vis', r.visivel, 'O cliente pode ver os combinados desta reunião')}`,
+    rodape(id?`excluirGen('${cid}','reunioes','${id}')`:null, `salvarReuniao('${cid}',${id?`'${id}'`:'null'})`, !id));
+}
+function salvarReuniao(cid, id){
+  const v = x => document.getElementById('rn_'+x).value.trim();
+  if(v('link') && !linkSeguro(v('link'))) return toast('Esse link não é permitido.');
+  const k = cad(achar(cid));
+  const d = {titulo:v('titulo')||'Reunião', data:v('data')||hojeISO(), hora:v('hora'), link:v('link'), combinados:v('combinados'), notas:v('notas'), visivel:document.getElementById('rn_vis').checked};
+  if(id) Object.assign(k.reunioes.find(x=>x.id===id), d); else k.reunioes.push({id:uid(), criadoEm:new Date().toISOString(), ...d});
+  depoisSalvar('Reunião salva');
+}
+
 /* resumo no card do cliente */
 function resumoCadCard(c){
-  const k = c.cadastro; if(!k || (!(k.ciclos||[]).length && !(k.marcos||[]).length)) return `<div class="cli-cad" onclick="event.stopPropagation();abrirCadastro('${c.id}','geral')" title="Abrir o cadastro do cliente">📋 <span style="color:var(--muted)">Cadastro: sem ciclos nem marcos ainda</span></div>`;
+  const k = c.cadastro;
+  const vazio = !k || !['ciclos','marcos','plano','fechamentos','reunioes'].some(x=>(k[x]||[]).length);
+  if(vazio) return `<div class="cli-cad" onclick="event.stopPropagation();abrirCadastro('${c.id}','geral')" title="Abrir a ficha do cliente">📋 <span style="color:var(--muted)">Ficha do cliente: nada registrado ainda</span></div>`;
   cad(c);
-  const ci = cicloAtual(k), pr = ci ? progresso(ci) : null;
-  return `<div class="cli-cad" onclick="event.stopPropagation();abrirCadastro('${c.id}','geral')" title="Abrir o cadastro do cliente">📋 ${ci?`<b>${esc(ci.nome)}</b>${pr.t?`<span class="bar"><i style="width:${pr.p}%"></i></span><span>${pr.f}/${pr.t}</span>`:''}`:''} <span style="margin-left:auto;white-space:nowrap">🏆 ${k.marcos.length}</span></div>`;
+  const ci = cicloAtual(k), pr = ci ? progresso(ci) : null, h = hojeISO();
+  const pend = k.plano.filter(x=>!x.done), atr = pend.filter(x=>x.prazo && x.prazo < h).length;
+  return `<div class="cli-cad" onclick="event.stopPropagation();abrirCadastro('${c.id}','geral')" title="Abrir a ficha do cliente">📋 ${ci?`<b>${esc(ci.nome)}</b>${pr.t?`<span class="bar"><i style="width:${pr.p}%"></i></span><span>${pr.f}/${pr.t}</span>`:''}`:'<span style="flex:1"></span>'} <span style="margin-left:auto;white-space:nowrap" title="Pendências no plano de ação">☑ ${pend.length}${atr?` <b class="atraso">(${atr}!)</b>`:''}</span> <span style="white-space:nowrap" title="Marcos">🏆 ${k.marcos.length}</span></div>`;
 }
 
 load(); render();
