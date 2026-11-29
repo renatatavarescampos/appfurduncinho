@@ -2475,8 +2475,24 @@ function funcoesLista(extra){
   [...(db.funcoes||[]), ...db.pessoas.map(x=>x.funcao), extra].forEach(f => { f=(f||'').trim().replace(/\s+/g,' '); if (f && !vistas.has(semAcento(f))) vistas.set(semAcento(f), f); });
   return [...vistas.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
 }
-function formPessoa(id){
-  const p = id ? pessoa(id) : {nome:'',doc:'',funcao:'',pix:'',tel:'',banco:'',agencia:'',conta:'',tipoConta:'Corrente',pixTipo:''};
+// Lista de funções: a gestora apaga as repetidas; quem usava a função apagada passa para a função escolhida
+let funcVolta = null;   // {id, dados} do cadastro que estava aberto, para voltar a ele sem perder o que foi digitado
+function formFuncoes(){
+  if (!isAdmin()) return;
+  const lista = funcoesLista(), usam = f => db.pessoas.filter(x => semAcento((x.funcao||'').trim()) === semAcento(f));
+  modal(`<h3>✏️ Funções</h3>
+  <p class="meta" style="margin:-8px 0 12px">Para apagar uma função repetida, escolha por qual função ela deve ser trocada e clique em <b>Apagar</b>. Os cadastros que usavam a função apagada passam para a escolhida, e a troca fica no histórico de cada cadastro.</p>
+  ${lista.length ? lista.map((f,i) => { const us = usam(f), n = us.length;
+    return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
+      <div style="flex:1 1 140px"><b style="font-weight:500">${h(f)}</b><br><span class="meta" title="${h(us.map(x=>x.nome).join(', '))}">${n ? n+' cadastro'+(n>1?'s':'') : 'nenhum cadastro usa'}</span></div>
+      <div style="flex:1 1 170px;min-width:0"><select id="trocaFunc${i}"><option value="">${n ? 'Trocar por…' : '— sem troca —'}</option>${lista.filter(o=>o!==f).map(o=>`<option>${h(o)}</option>`).join('')}</select></div>
+      <button class="btn sm bad" data-act="apagarFuncao" data-id="${i}">Apagar</button></div>`; }).join('')
+    : '<div class="empty">Nenhuma função cadastrada ainda.</div>'}
+  <div class="actions"><button class="btn" data-act="fecharFuncoes">${funcVolta ? 'Voltar ao cadastro' : 'Fechar'}</button></div>`, 560);
+}
+function formPessoa(id, rascunho){
+  const p0 = id ? pessoa(id) : {nome:'',doc:'',funcao:'',pix:'',tel:'',banco:'',agencia:'',conta:'',tipoConta:'Corrente',pixTipo:''};
+  const p = rascunho ? {...p0, ...rascunho} : p0;
   const sel = (nome, ops, v) => `<select name="${nome}"><option value="">—</option>${ops.map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
   modal(`<h3>${id?'Editar cadastro — '+h(p.nome):'Novo cadastro'}</h3>
   ${id?`<div class="note" style="margin:-4px 0 12px;background:#c37f3626;border-color:#c37f3666;color:#702b16">A alteração vale na hora e fica registrada no histórico com data, hora e o seu nome. <a href="#" data-act="verHist" data-id="${id}">Ver histórico</a></div>`:''}
@@ -2485,7 +2501,7 @@ function formPessoa(id){
     <label class="full">Nome fantasia (apelido)<input name="fantasia" maxlength="80" placeholder="Como a equipe conhece: ex.: Heineken, DJ Fulano…" value="${h(p.fantasia||'')}"></label>
     <label>CPF ou CNPJ *<input name="doc" required value="${h(p.doc)}"></label>
     <label>Função *<select name="funcao" required data-nova="salvarFuncao" data-nova-nome="nova função"><option value="">Escolha ou digite para buscar…</option>${funcoesLista(p.funcao).map(f=>`<option ${p.funcao===f?'selected':''}>${h(f)}</option>`).join('')}</select>
-      <a href="#" data-act="novaFuncao" style="font-size:12px">＋ Não encontrou? Cadastrar nova função</a>
+      <span style="font-size:12px"><a href="#" data-act="novaFuncao">＋ Não encontrou? Cadastrar nova função</a>${isAdmin()?` · <a href="#" data-act="formFuncoes" data-id="${id||''}">✏️ Apagar ou juntar funções repetidas</a>`:''}</span>
       <span id="boxNovaFuncao" style="display:none;gap:6px;align-items:center"><input id="inNovaFuncao" maxlength="60" placeholder="Ex.: DJ, segurança, bar…" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=salvarFuncao]').click()}"><button type="button" class="btn sm pri" data-act="salvarFuncao">Adicionar</button></span></label>
     <label>Telefone<input name="tel" value="${h(p.tel)}"></label>
     <label>E-mail<input name="email" type="email" value="${h(p.email||'')}"></label>
@@ -2651,6 +2667,21 @@ const acoes = {
     if(!ja){ (db.funcoes=db.funcoes||[]).push(nome); ja=nome; save(); if(sel){ const o=document.createElement('option'); o.textContent=nome; sel.appendChild(o); } toast('Função "'+nome+'" cadastrada'); } else toast('A função "'+ja+'" já existe. Selecionei ela para você.');
     if(sel){ sel.value=ja; const ci=sel.parentNode.querySelector('.combo-in'); if(ci) ci.value=ja; }
     if(inp) inp.value=''; const bx=document.getElementById('boxNovaFuncao'); if(bx) bx.style.display='none'; },
+  formFuncoes: id => { const f = document.getElementById('fPessoa');
+    if (f){ const d = {}; new FormData(f).forEach((v,k)=>d[k]=v); funcVolta = {id:id||'', dados:d}; }
+    formFuncoes(); },
+  fecharFuncoes: () => { const v = funcVolta; funcVolta = null; if (v) formPessoa(v.id||undefined, v.dados); else fechar(); },
+  apagarFuncao: i => { if (!isAdmin()) return;
+    const lista = funcoesLista(), f = lista[+i]; if (!f) return;
+    const troca = document.getElementById('trocaFunc'+i)?.value || '';
+    const us = db.pessoas.filter(x => semAcento((x.funcao||'').trim()) === semAcento(f));
+    if (us.length && !troca) return toast('Escolha por qual função trocar '+(us.length>1?'nos '+us.length+' cadastros que usam':'no cadastro que usa')+' "'+f+'".');
+    us.forEach(x => { registrarHist(x.id, 'alteracao', ['funcao'], {funcao:x.funcao||''}, {funcao:troca}); x.funcao = troca; });
+    db.funcoes = (db.funcoes||[]).filter(x => semAcento(x) !== semAcento(f));
+    if (troca && !db.funcoes.some(x => semAcento(x) === semAcento(troca))) db.funcoes.push(troca);
+    if (funcVolta && semAcento(funcVolta.dados.funcao||'') === semAcento(f)) funcVolta.dados.funcao = troca;
+    save(); render(); formFuncoes();
+    toast(us.length ? `"${f}" apagada. ${us.length>1?us.length+' cadastros passaram':'1 cadastro passou'} para "${troca}".` : `"${f}" apagada.`); },
   importarPessoas: () => importarPessoas(),
   importarEventos: () => importarEventos(),
   modeloEventos: () => modeloEventos(),
