@@ -450,7 +450,7 @@ function renderApp(app){
     <div class="appwrap">
       <div class="appfalha">
         <b>${soArquivoLocal?'Falta carregar o app de '+esc(c.nome):'O app de '+esc(c.nome)+' não apareceu aqui?'}</b>
-        ${arq?`<span>Tente "Recarregar". Se continuar em branco, carregue o arquivo do app de novo em "Editar".</span>`:`<span>O link cadastrado é <code>${esc(link)}</code>.</span>
+        ${arq?`<span>Seus dados continuam salvos na nuvem: foi só a tela do app que não carregou.<br>Clique em "↻ Recarregar" lá em cima. Não precisa carregar arquivo nenhum.</span>`:`<span>O link cadastrado é <code>${esc(link)}</code>.</span>
         <span><b style="font-size:14px">Jeito mais fácil:</b> clique em "Carregar arquivo do app" e escolha o arquivo .html do cliente no seu computador.<br>Ele fica guardado dentro da central e abre aqui em qualquer lugar.</span>`}
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center"><button class="btn pri" onclick="abrirForm('${c.id}',true)">📄 Carregar arquivo do app</button><a class="btn" href="${esc(abs)}" target="_blank" rel="noopener">Abrir em nova aba ↗</a>${soArquivoLocal?`<button class="btn" onclick="window._tentarLink=true;renderApp(document.getElementById('app'))">Tentar pelo link</button>`:''}</div>
       </div>
@@ -459,7 +459,7 @@ function renderApp(app){
   </div>`;
   const fr = document.getElementById('frame');
   if(arq && fr){
-    fr.addEventListener('load', ()=>{ if(limparDados(c, fr)) return; entrarComoGestora(fr); });
+    fr.addEventListener('load', ()=>{ if(limparDados(c, fr)) return; entrarComoGestora(fr); conferirTela(c.id, fr); });
     fr.srcdoc = htmlDoApp(c.id);
   }
 }
@@ -490,6 +490,16 @@ function entrarComoGestora(fr){
     const b = bts.find(x=>/admin/i.test(x.textContent)) ;
     if(b) b.click();
   }catch(e){}
+}
+// Se o app abriu em branco (internet lenta, nuvem demorou), tenta abrir de novo sozinho uma vez
+function conferirTela(id, fr){
+  setTimeout(()=>{
+    if(appAberto!==id || document.getElementById('frame')!==fr) return;
+    let vazio = false; try{ const b = fr.contentDocument && fr.contentDocument.body; vazio = !b || !b.innerText.trim(); }catch(e){}
+    if(!vazio){ window._retentou = null; return; }
+    if(window._retentou===id) return;   // já tentou uma vez: deixa o aviso e o botão Recarregar
+    window._retentou = id; renderApp(document.getElementById('app'));
+  }, 2500);
 }
 function trocarApp(id){ const c = achar(id); if(!c) return; c.ultimoAcesso = new Date().toISOString(); save(); appAberto = id; render(); }
 
