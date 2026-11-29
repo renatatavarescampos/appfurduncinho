@@ -164,6 +164,7 @@ tr.dup.click:hover td{background:#fbcfcd}
 .combo-op{padding:8px 10px;cursor:pointer;font-size:13px;white-space:normal}
 .combo-op:hover,.combo-op.at{background:var(--brand-soft)}
 .combo-op.sel{font-weight:600;color:var(--brand)}
+.combo-nova{color:var(--brand);font-weight:600;border-top:1px solid var(--line)}
 .combo-vazio{padding:8px 10px;color:var(--muted);font-size:13px}
 /* aviso de nova versão */
 .aviso-versao{position:fixed;top:0;left:0;right:0;z-index:70;background:var(--brand);color:#fff;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 48px 10px 16px;box-shadow:0 4px 16px #0003;font-size:14px}
@@ -1037,7 +1038,7 @@ function bancoHTML(pe){
 }
 // ---- Histórico de alterações de cadastro ----
 // Toda criação, alteração, desativação e reativação fica gravada com data, hora, quem fez e o antes/depois.
-const CAMPOS_PESSOA = {nome:'Nome',doc:'CPF/CNPJ',funcao:'Função',tel:'Telefone',email:'E-mail',banco:'Banco',tipoConta:'Tipo de conta',agencia:'Agência',conta:'Conta',pixTipo:'Tipo da chave PIX',pix:'Chave PIX'};
+const CAMPOS_PESSOA = {nome:'Nome',fantasia:'Nome fantasia',doc:'CPF/CNPJ',funcao:'Função',tel:'Telefone',email:'E-mail',banco:'Banco',tipoConta:'Tipo de conta',agencia:'Agência',conta:'Conta',pixTipo:'Tipo da chave PIX',pix:'Chave PIX'};
 const mudancas = (pe, dados) => Object.keys(CAMPOS_PESSOA).filter(k => (pe[k]||'') !== (dados[k]||''));
 const TIPO_HIST = {criacao:['Cadastro criado','var(--pago)'],alteracao:['Dados alterados','var(--aprovado)'],desativacao:['Desativado','var(--cancelado)'],reativacao:['Reativado','var(--pago)'],autocadastro:['Autocadastro pelo link','var(--brand)']};
 function registrarHist(pessoaId, tipo, campos=[], antes={}, depois={}){
@@ -1294,7 +1295,7 @@ function telaPessoas(){
   <div class="panel"><table class="cards filtravel" data-key="pessoas"><thead><tr>${adm?'<th class="sel-col" title="Selecionar todas as pessoas que aparecem na lista"><input type="checkbox" data-sel-todos></th>':''}<th>Nome</th><th>Função</th><th>CPF / CNPJ</th><th>Dados bancários</th><th>Telefone</th><th></th></tr></thead><tbody>
   ${[...db.pessoas].sort((a,b)=>(a.ativo===false)-(b.ativo===false) || a.nome.localeCompare(b.nome)).map(p=>{ const inativo = p.ativo===false;
     const ult = db.alteracoes.filter(a=>a.pessoaId===p.id).sort((a,b)=>b.quando.localeCompare(a.quando))[0];
-    return `<tr class="click" data-act="formPessoa" data-id="${p.id}" style="${inativo?'opacity:.55':''}">${adm?`<td class="sel-col" data-act="selCel"><input type="checkbox" data-sel="${p.id}" ${SEL.has(p.id)?'checked':''}></td>`:''}<td data-v="${h(p.nome)}"><b>${h(p.nome)}</b>${inativo?' <span class="tag" style="background:var(--cancelado)">Inativo</span>':''}${p.origem==='autocadastro'?' <span class="tag" style="background:var(--brand)" title="Cadastrado pela própria pessoa pelo link">autocadastro</span>':''}${ult?`<br><span class="meta">${ult.tipo==='autocadastro'?'cadastrado pela própria pessoa':'alterado'} em ${fmtHora(ult.quando).replace(/(\d\d:\d\d):\d\d$/,'$1')}${ult.quem==='externo'?' (link de '+h(user(ult.convite).nome)+')':' por '+h(user(ult.quem).nome)}</span>`:''}</td><td>${h(p.funcao)}</td><td>${h(p.doc)}</td><td style="white-space:normal;min-width:230px">${bancoHTML(p)}</td><td>${h(p.tel)}</td>
+    return `<tr class="click" data-act="formPessoa" data-id="${p.id}" style="${inativo?'opacity:.55':''}">${adm?`<td class="sel-col" data-act="selCel"><input type="checkbox" data-sel="${p.id}" ${SEL.has(p.id)?'checked':''}></td>`:''}<td data-v="${h(p.nome+(p.fantasia?' ('+p.fantasia+')':''))}"><b>${h(p.nome)}</b>${p.fantasia?`<br><span class="meta" title="Nome fantasia">${h(p.fantasia)}</span>`:''}${inativo?' <span class="tag" style="background:var(--cancelado)">Inativo</span>':''}${p.origem==='autocadastro'?' <span class="tag" style="background:var(--brand)" title="Cadastrado pela própria pessoa pelo link">autocadastro</span>':''}${ult?`<br><span class="meta">${ult.tipo==='autocadastro'?'cadastrado pela própria pessoa':'alterado'} em ${fmtHora(ult.quando).replace(/(\d\d:\d\d):\d\d$/,'$1')}${ult.quem==='externo'?' (link de '+h(user(ult.convite).nome)+')':' por '+h(user(ult.quem).nome)}</span>`:''}</td><td>${h(p.funcao)}</td><td>${h(p.doc)}</td><td style="white-space:normal;min-width:230px">${bancoHTML(p)}</td><td>${h(p.tel)}</td>
     <td><div class="btns" style="margin:0;flex-wrap:nowrap"><span class="btn sm">Editar</span><button class="btn sm" data-act="verHist" data-id="${p.id}" title="Histórico de alterações">🕒 Histórico</button>${!isAdmin()?'':inativo
       ? `<button class="btn sm ok" data-act="ativarPessoa" data-id="${p.id}">Reativar</button>`
       : `<button class="btn sm bad" data-act="desativarPessoa" data-id="${p.id}">Desativar</button>`}</div></td></tr>`; }).join('')}
@@ -1457,8 +1458,9 @@ function turbinarSelects(root){
     const desenhar = filtro => {
       const f = semAcento(filtro||'');
       vis = opts().filter(o => !f || semAcento(o.text).includes(f));
+      const txt = (filtro||'').trim(), nova = sel.dataset.nova && txt && !opts().some(o => semAcento(o.text)===semAcento(txt));
       lista.innerHTML = vis.map((o,i)=>`<div class="combo-op${o.value===sel.value?' sel':''}${i===ativo?' at':''}" data-i="${i}">${h(o.text)}</div>`).join('')
-        || '<div class="combo-vazio">Nenhum resultado para "'+h(filtro)+'"</div>';
+        + (nova ? `<div class="combo-op combo-nova" data-nova="1">＋ Cadastrar "${h(txt)}" como ${h(sel.dataset.novaNome||'novo item')}</div>` : (vis.length ? '' : '<div class="combo-vazio">Nenhum resultado para "'+h(filtro)+'"</div>'));
       lista.style.display = 'block';
       lista.querySelector('.at')?.scrollIntoView({block:'nearest'});
     };
@@ -1472,10 +1474,12 @@ function turbinarSelects(root){
     inp.addEventListener('keydown', e => {
       if (e.key==='ArrowDown'){ ativo = Math.min(ativo+1, vis.length-1); desenhar(inp.value); e.preventDefault(); }
       else if (e.key==='ArrowUp'){ ativo = Math.max(ativo-1, 0); desenhar(inp.value); e.preventDefault(); }
-      else if (e.key==='Enter'){ if (lista.style.display==='block' && vis[ativo]) { escolher(vis[ativo]); } e.preventDefault(); }
+      else if (e.key==='Enter'){ if (lista.style.display==='block' && vis[ativo]) { escolher(vis[ativo]); } else if (lista.style.display==='block' && !vis.length && lista.querySelector('.combo-nova')) { const txt = inp.value.trim(); lista.style.display='none'; inp.value=''; acoes[sel.dataset.nova]?.(txt); } e.preventDefault(); }
       else if (e.key==='Escape'){ lista.style.display='none'; inp.value = textoAtual(); }
     });
-    lista.addEventListener('mousedown', e => { const d = e.target.closest('.combo-op'); e.preventDefault(); if (d) { escolher(vis[+d.dataset.i]); inp.blur(); } });
+    lista.addEventListener('mousedown', e => { const d = e.target.closest('.combo-op'); e.preventDefault();
+      if (d && d.dataset.nova) { const txt = inp.value.trim(); lista.style.display = 'none'; inp.value = ''; inp.blur(); acoes[sel.dataset.nova]?.(txt); return; }
+      if (d) { escolher(vis[+d.dataset.i]); inp.blur(); } });
     inp.addEventListener('blur', () => {
       lista.style.display = 'none';
       const t = semAcento(inp.value.trim());
@@ -1532,7 +1536,7 @@ function formPedido(id, conf=false){
     <div style="margin-top:6px;font-size:13px">Dados bancários de <b>${h(pe.nome)}</b>: ${bancoHTML(pe)} · <a href="#" data-act="formPessoa" data-id="${pe.id}">editar cadastro</a></div></div>`:''}
   <form class="form" id="fPedido">
     <label class="full">Evento *<select name="eventoId" required><option value="">Selecione…</option>${evs.map(e=>`<option value="${e.id}" ${v.eventoId===e.id?'selected':''}>${h(e.nome)} — ${fmt(e.data)}</option>`).join('')}<option value="_empresa" ${p && !v.eventoId?'selected':''}>— Sem evento (despesa da empresa) —</option></select></label>
-    <label class="full">Favorecido *<select name="pessoaId" required><option value="">Selecione…</option>${[...db.pessoas].filter(x=>x.ativo!==false || x.id===v.pessoaId).sort((a,b)=>a.nome.localeCompare(b.nome)).map(x=>`<option value="${x.id}" ${v.pessoaId===x.id?'selected':''}>${h(x.nome)} — ${h(x.funcao)}</option>`).join('')}</select>
+    <label class="full">Favorecido *<select name="pessoaId" required><option value="">Selecione…</option>${[...db.pessoas].filter(x=>x.ativo!==false || x.id===v.pessoaId).sort((a,b)=>a.nome.localeCompare(b.nome)).map(x=>`<option value="${x.id}" ${v.pessoaId===x.id?'selected':''}>${h(x.nome)}${x.fantasia?' ('+h(x.fantasia)+')':''} — ${h(x.funcao)}</option>`).join('')}</select>
       <a href="#" data-act="formPessoa" style="font-size:12px">Não encontrou? Cadastrar nova pessoa</a></label>
     <label>Categoria (plano de contas) *<select name="categoria" required><option value="">Selecione…</option>${db.categorias.map(c=>`<option ${v.categoria===c?'selected':''}>${h(c)}</option>`).join('')}</select>
       <a href="#" data-act="novaCategoria" style="font-size:12px">＋ Cadastrar nova categoria</a>
@@ -2461,6 +2465,12 @@ function reabrirLinks(id, ctx){
     const g=document.getElementById('fEvento'); if(g) Object.entries(d).forEach(([k,v])=>{ const el=g.elements[k]; if(el && el.tagName!=='SELECT') el.value=v; else if(el && [...el.options].some(o=>o.value===v)) el.value=v; }); }
   else { render(); pagosEvento(id); }
 }
+// Funções da lista suspensa do cadastro: as que já foram digitadas nos cadastros + as cadastradas pelo "＋ Cadastrar nova função"
+function funcoesLista(extra){
+  const vistas = new Map();
+  [...(db.funcoes||[]), ...db.pessoas.map(x=>x.funcao), extra].forEach(f => { f=(f||'').trim().replace(/\s+/g,' '); if (f && !vistas.has(semAcento(f))) vistas.set(semAcento(f), f); });
+  return [...vistas.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+}
 function formPessoa(id){
   const p = id ? pessoa(id) : {nome:'',doc:'',funcao:'',pix:'',tel:'',banco:'',agencia:'',conta:'',tipoConta:'Corrente',pixTipo:''};
   const sel = (nome, ops, v) => `<select name="${nome}"><option value="">—</option>${ops.map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
@@ -2468,8 +2478,11 @@ function formPessoa(id){
   ${id?`<div class="note" style="margin:-4px 0 12px;background:#c37f3626;border-color:#c37f3666;color:#702b16">A alteração vale na hora e fica registrada no histórico com data, hora e o seu nome. <a href="#" data-act="verHist" data-id="${id}">Ver histórico</a></div>`:''}
   <form class="form" id="fPessoa">
     <label class="full">Nome / Razão social *<input name="nome" required value="${h(p.nome)}"></label>
+    <label class="full">Nome fantasia (apelido)<input name="fantasia" maxlength="80" placeholder="Como a equipe conhece: ex.: Heineken, DJ Fulano…" value="${h(p.fantasia||'')}"></label>
     <label>CPF ou CNPJ *<input name="doc" required value="${h(p.doc)}"></label>
-    <label>Função *<input name="funcao" required placeholder="DJ, segurança, bar…" value="${h(p.funcao)}"></label>
+    <label>Função *<select name="funcao" required data-nova="salvarFuncao" data-nova-nome="nova função"><option value="">Escolha ou digite para buscar…</option>${funcoesLista(p.funcao).map(f=>`<option ${p.funcao===f?'selected':''}>${h(f)}</option>`).join('')}</select>
+      <a href="#" data-act="novaFuncao" style="font-size:12px">＋ Não encontrou? Cadastrar nova função</a>
+      <span id="boxNovaFuncao" style="display:none;gap:6px;align-items:center"><input id="inNovaFuncao" maxlength="60" placeholder="Ex.: DJ, segurança, bar…" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=salvarFuncao]').click()}"><button type="button" class="btn sm pri" data-act="salvarFuncao">Adicionar</button></span></label>
     <label>Telefone<input name="tel" value="${h(p.tel)}"></label>
     <label>E-mail<input name="email" type="email" value="${h(p.email||'')}"></label>
     <div class="full" style="font-weight:600;margin-top:6px;border-top:1px solid var(--line);padding-top:10px">🏦 Dados bancários</div>
@@ -2500,7 +2513,7 @@ function formUser(id, perfilNovo){
 }
 function lerDadosPessoa(){
   const d=lerForm('fPessoa'); if(!d) return null; const t=k=>(d[k]||'').trim();
-  return {nome:t('nome'),doc:t('doc'),funcao:t('funcao'),tel:t('tel'),email:t('email'),banco:t('banco'),agencia:t('agencia'),conta:t('conta'),tipoConta:t('tipoConta'),pixTipo:t('pixTipo')||tipoPix(t('pix')),pix:t('pix')};
+  return {nome:t('nome'),fantasia:t('fantasia'),doc:t('doc'),funcao:t('funcao'),tel:t('tel'),email:t('email'),banco:t('banco'),agencia:t('agencia'),conta:t('conta'),tipoConta:t('tipoConta'),pixTipo:t('pixTipo')||tipoPix(t('pix')),pix:t('pix')};
 }
 function lerForm(fid){ const f=document.getElementById(fid); if(!f.reportValidity()) return null; return Object.fromEntries(new FormData(f)); }
 
@@ -2628,6 +2641,12 @@ const acoes = {
     if(!ja){ db.categorias.push(nome); ja=nome; save(); if(sel){ const o=document.createElement('option'); o.textContent=nome; sel.appendChild(o); } toast('Categoria "'+nome+'" cadastrada'); } else toast('A categoria "'+ja+'" já existe. Selecionei ela para você.');
     if(sel){ sel.value=ja; const ci=sel.parentNode.querySelector('.combo-in'); if(ci) ci.value=ja; }
     inp.value=''; document.getElementById('boxNovaCat').style.display='none'; },
+  novaFuncao: () => { const b=document.getElementById('boxNovaFuncao'); if(!b) return; b.style.display='flex'; document.getElementById('inNovaFuncao').focus(); },
+  salvarFuncao: txt => { const inp=document.getElementById('inNovaFuncao'), nome=(typeof txt==='string'&&txt?txt:(inp?.value||'')).trim().replace(/\s+/g,' '); if(!nome) return toast('Digite o nome da função.');
+    const sel=document.querySelector('#fPessoa [name=funcao]'); let ja=funcoesLista().find(f=>semAcento(f)===semAcento(nome));
+    if(!ja){ (db.funcoes=db.funcoes||[]).push(nome); ja=nome; save(); if(sel){ const o=document.createElement('option'); o.textContent=nome; sel.appendChild(o); } toast('Função "'+nome+'" cadastrada'); } else toast('A função "'+ja+'" já existe. Selecionei ela para você.');
+    if(sel){ sel.value=ja; const ci=sel.parentNode.querySelector('.combo-in'); if(ci) ci.value=ja; }
+    if(inp) inp.value=''; const bx=document.getElementById('boxNovaFuncao'); if(bx) bx.style.display='none'; },
   importarPessoas: () => importarPessoas(),
   importarEventos: () => importarEventos(),
   modeloEventos: () => modeloEventos(),
@@ -3208,7 +3227,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.14';
+const APP_VERSAO = '9.15';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
