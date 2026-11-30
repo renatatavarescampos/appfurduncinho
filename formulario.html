@@ -25,11 +25,19 @@ h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:28px
 .intro{color:var(--muted);margin:0 0 18px;font-size:13px}
 .grupo{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--cobre);margin:20px 0 8px;padding-top:14px;border-top:1px dashed var(--linha)}
 .grupo:first-of-type{border-top:0;padding-top:0;margin-top:0}
-.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .form .full{grid-column:1/-1}
+.form>*{min-width:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+main,.cx{min-width:0;max-width:100%}
+main{max-width:640px}
 label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
 label b{color:var(--terra);font-weight:600}
-input,select,textarea{font:inherit;font-size:14px;color:var(--verde);background:#fff;border:1px solid var(--linha);border-radius:10px;padding:10px 12px;width:100%}
+input,select,textarea{font:inherit;font-size:14px;color:var(--verde);background:#fff;border:1px solid var(--linha);border-radius:10px;padding:10px 12px;width:100%;max-width:100%;min-width:0}
+/* iPhone (Safari): o campo de data tem largura própria e texto centralizado; aqui ele segue os outros campos */
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:44px;text-align:left;line-height:1.4}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-datetime-edit{padding:0}
 input:focus,select:focus,textarea:focus{outline:2px solid #efbb3c88;border-color:var(--ouro)}
 textarea{min-height:76px;resize:vertical}
 .chk{flex-direction:row;align-items:flex-start;gap:8px;color:var(--verde)}
@@ -121,7 +129,9 @@ label.cb{position:relative}
 .auto{background-color:#efbb3c1f !important;border-color:#efbb3c99 !important}
 .selb{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23002620' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center}
 .selb:disabled{background-color:#f4efeb80}
-@media (max-width:560px){ .form{grid-template-columns:1fr} h1{font-size:24px} }
+@media (max-width:560px){ .form{grid-template-columns:minmax(0,1fr)} h1{font-size:24px} input,select,textarea{font-size:16px} .cx{padding:20px 16px} }
+.campoErro{border-color:var(--erro) !important;background:#ef44440a !important;outline:none}
+.erroCampo{color:#b91c1c;font-size:12px;margin-top:2px}
 </style>
 </head>
 <body>
@@ -190,14 +200,14 @@ label.cb{position:relative}
   // passo 2: confirma os dados e escolhe se já foi pago ou se é uma solicitação
   function revisar(ev){
     ev.preventDefault();
-    var fm = ev.target; document.getElementById('msg').style.display = 'none';
+    var fm = ev.target; document.getElementById('msg').style.display = 'none'; limpaErros();
     if (!fm.reportValidity()) return;
     var d = new FormData(fm);
     if (!d.get('pessoaId')) return erro('Escolha o favorecido na lista, ou digite o nome e clique em "Cadastrar como novo favorecido".');
-    if (!(Number(d.get('valor')) > 0)) return erro('Informe um valor maior que zero.');
+    if (!(Number(d.get('valor')) > 0)) return erro('Informe um valor maior que zero.', 'valor');
     var nova = d.get('pessoaId') === '__novo__';
-    if (nova){ var ja = favPorDoc(d.get('p_doc')); if (ja) return erro('Este CPF/CNPJ já está cadastrado como ' + ja.nome + '. Não precisa cadastrar de novo: volte ao campo Favorecido e escolha ' + ja.nome + ' na lista.');
-      var np = pessoaDoForm(d); if (typeof np === 'string') return erro(np); }
+    if (nova){ var ja = favPorDoc(d.get('p_doc')); if (ja) return erro('Este CPF/CNPJ já está cadastrado como ' + ja.nome + '. Não precisa cadastrar de novo: volte ao campo Favorecido e escolha ' + ja.nome + ' na lista.', 'p_doc');
+      var np = pessoaDoForm(d); if (np.erro) return erro(np.erro, np.campo); }
     var emp = (F.opcoes && F.opcoes.empresa) || 'a empresa';
     var linha = function(t, v){ return v ? '<dt>' + t + '</dt><dd>' + v + '</dd>' : ''; };
     var p2 = document.getElementById('passo2');
@@ -808,7 +818,7 @@ label.cb{position:relative}
     var g = function(c){ var e = cx1.querySelector('[data-c=' + c + ']'); return e ? String(e.value).trim() : ''; }, msg = '';
     var ja = favPorDoc(g('doc'));
     if (ja) msg = 'Este CPF/CNPJ já está cadastrado como <b>' + esc(ja.nome) + '</b>. Não precisa cadastrar de novo.<br><button type="button" class="btn usaFav" data-id="' + esc(ja.id) + '">Usar ' + esc(ja.nome) + ' e voltar</button>';
-    else if (!docValido(g('doc'))) msg = 'CPF ou CNPJ inválido. Confira os números.';
+    else if (!docValido(g('doc'))) msg = esc(erroDoc(g('doc')));
     else if (!g('pix') && !(g('banco') && g('agencia') && g('conta'))) msg = 'Informe a chave PIX ou os dados completos da conta (banco, agência e conta).';
     var er = cx1.querySelector('.erroCad'); er.innerHTML = msg; er.style.display = msg ? 'block' : 'none'; cx1.classList.toggle('comErro', !!msg);
     return !msg;
@@ -1078,20 +1088,31 @@ label.cb{position:relative}
       + '<form id="fm" novalidate><div class="form">' + CAMPOS_PESSOA + '</div><button class="btn" id="btEnv" type="submit">Enviar cadastro</button><div class="msg" id="msg"></div></form>';
     document.getElementById('fm').addEventListener('submit', enviar);
   }
-  function erro(m){ var e = document.getElementById('msg'); e.textContent = m; e.style.display = 'block'; }
+  // mostra o erro embaixo do botão e, quando é de um campo, marca o campo e rola a tela até ele (no celular o campo costuma estar fora da tela)
+  function limpaErros(){ document.querySelectorAll('.campoErro').forEach(function(i){ i.classList.remove('campoErro'); }); document.querySelectorAll('.erroCampo').forEach(function(x){ x.remove(); }); }
+  function erro(m, campo){ var e = document.getElementById('msg'); e.textContent = m; e.style.display = 'block';
+    var i = campo && document.querySelector('#fm [name="' + campo + '"]');
+    if (!i){ e.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+    i.classList.add('campoErro'); var x = document.createElement('div'); x.className = 'erroCampo'; x.textContent = m; i.insertAdjacentElement('afterend', x);
+    i.addEventListener('input', function f(){ i.classList.remove('campoErro'); x.remove(); i.removeEventListener('input', f); });
+    i.scrollIntoView({block: 'center', behavior: 'smooth'}); try{ i.focus({preventScroll: true}); }catch(_){ } }
+  function erroDoc(v){ var n = String(v || '').replace(/\D/g, '').length;
+    if (!n) return 'Informe o CPF ou CNPJ do favorecido.';
+    if (n !== 11 && n !== 14) return 'CPF ou CNPJ incompleto: o CPF tem 11 números e o CNPJ tem 14. Foram digitados ' + n + '.';
+    return 'CPF ou CNPJ inválido: os dígitos finais não conferem. Confira se algum número foi digitado errado.'; }
   function pessoaDoForm(d){
     var g = function(k){ return String(d.get('p_' + k) || '').trim(); };
-    if (!docValido(g('doc'))) return 'CPF ou CNPJ inválido. Confira os números.';
-    if (!g('pix') && !(g('banco') && g('agencia') && g('conta'))) return 'Informe a chave PIX ou os dados completos da conta (banco, agência e conta).';
+    if (!docValido(g('doc'))) return {erro: erroDoc(g('doc')), campo: 'p_doc'};
+    if (!g('pix') && !(g('banco') && g('agencia') && g('conta'))) return {erro: 'Informe a chave PIX ou os dados completos da conta (banco, agência e conta).', campo: 'p_pix'};
     return {nome:g('nome'), doc:g('doc').replace(/\D/g,''), funcao:g('funcao'), tel:g('tel'), email:g('email'), pix:g('pix'), banco:g('banco'), tipoConta:g('tipoConta'), agencia:g('agencia'), conta:g('conta')};
   }
   function enviar(ev){
     ev.preventDefault();
-    var fm = ev.target; document.getElementById('msg').style.display = 'none';
+    var fm = ev.target; document.getElementById('msg').style.display = 'none'; limpaErros();
     if (!fm.reportValidity()) return;
     var d = new FormData(fm), conteudo;
     if (F.tipo === 'cadastro'){
-      var p = pessoaDoForm(d); if (typeof p === 'string') return erro(p);
+      var p = pessoaDoForm(d); if (p.erro) return erro(p.erro, p.campo);
       conteudo = {pessoa: p};
     } else {
       var valor = Number(d.get('valor'));
@@ -1099,7 +1120,7 @@ label.cb{position:relative}
       conteudo = {solicitante:{nome:String(d.get('s_nome')||'').trim(), contato:String(d.get('s_contato')||'').trim(), usuarioId:String(d.get('s_usuario')||'')},
         eventoId:d.get('eventoId'), categoria:d.get('categoria'), valor:valor, vencimento:d.get('vencimento'), forma:d.get('forma'),
         descricao:String(d.get('descricao')||'').trim(), link:String(d.get('link')||'').trim()};
-      if (d.get('pessoaId') === '__novo__'){ var np = pessoaDoForm(d); if (typeof np === 'string') return erro(np); conteudo.novaPessoa = np; }
+      if (d.get('pessoaId') === '__novo__'){ var np = pessoaDoForm(d); if (np.erro) return erro(np.erro, np.campo); conteudo.novaPessoa = np; }
       else favRef(conteudo, d.get('pessoaId'));
     }
     var bt = document.getElementById('btEnv'); bt.disabled = true; bt.textContent = 'Enviando…';
