@@ -1525,6 +1525,22 @@ function verPedido(id){
   <div class="actions">${botoes(p)}${isAdmin()&&aConferir(p)?`<button class="btn" style="border-color:#efbb3c" data-act="conferir" data-id="${p.id}">🔎 Conferir</button>`:''}${isAdmin()?`<button class="btn" data-act="form" data-id="${p.id}">Editar</button>`:''}<button class="btn" data-act="fechar">Fechar</button></div>`);
 }
 
+// Renomear categoria: troca o nome na lista e em todos os lançamentos que usam a categoria (fica no histórico de cada um).
+// Se o nome novo já for de outra categoria, as duas viram uma só. O plano de contas Zig acompanha a troca.
+// db.catRenomes guarda o nome antigo -> novo para os pedidos que chegarem depois pelo link do formulário com o nome antigo.
+function catAtual(c){ let x = c, n = 0; while (db.catRenomes && db.catRenomes[x] && n++ < 20) x = db.catRenomes[x]; return x; }
+function renomearCategoriaEm(de, para){
+  const juntou = db.categorias.some(c => c !== de && c === para);
+  db.categorias = juntou ? db.categorias.filter(c => c !== de) : db.categorias.map(c => c === de ? para : c);
+  const ps = db.pedidos.filter(p => p.categoria === de);
+  ps.forEach(p => { p.categoria = para; (p.historico = p.historico || []).push({quando:agora(), quem:me.id, acao:`Categoria ${juntou?'juntada':'renomeada'} de "${de}" para "${para}" (alteração na lista de categorias)`}); });
+  if (db.zigMap && db.zigMap[de] !== undefined){ if (!db.zigMap[para]) db.zigMap[para] = db.zigMap[de]; delete db.zigMap[de]; }
+  db.catRenomes = db.catRenomes || {}; delete db.catRenomes[para];
+  db.catRenomes[de] = para;
+  F.categoria = [...new Set(F.categoria.map(c => c === de ? para : c))];
+  save();
+  return {n: ps.length, juntou};
+}
 function formPedido(id, conf=false){
   const p = id ? db.pedidos.find(x=>x.id===id) : null;
   if (p && !podeEditar(p)) return toast('Você não pode editar este pedido.');
@@ -1542,7 +1558,9 @@ function formPedido(id, conf=false){
     <label class="full">Favorecido *<select name="pessoaId" required><option value="">Selecione…</option>${[...db.pessoas].filter(x=>x.ativo!==false || x.id===v.pessoaId).sort((a,b)=>a.nome.localeCompare(b.nome)).map(x=>`<option value="${x.id}" ${v.pessoaId===x.id?'selected':''}>${h(x.nome)}${x.fantasia?' ('+h(x.fantasia)+')':''} — ${h(x.funcao)}</option>`).join('')}</select>
       <a href="#" data-act="formPessoa" style="font-size:12px">Não encontrou? Cadastrar nova pessoa</a></label>
     <label>Categoria (plano de contas) *<select name="categoria" required><option value="">Selecione…</option>${db.categorias.map(c=>`<option ${v.categoria===c?'selected':''}>${h(c)}</option>`).join('')}</select>
-      <a href="#" data-act="novaCategoria" style="font-size:12px">＋ Cadastrar nova categoria</a>
+      <span style="font-size:12px"><a href="#" data-act="novaCategoria">＋ Cadastrar nova categoria</a>${isAdmin()?` · <a href="#" data-act="editarCategoria">✏️ Renomear categoria</a>`:''}</span>
+      <span id="boxEditCat" style="display:none;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#f4efeb"><span id="infoEditCat" style="font-size:12px;color:var(--text)"></span>
+        <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input id="inEditCat" maxlength="60" placeholder="Novo nome da categoria" style="flex:1 1 160px" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=renomearCategoria]').click()}"><button type="button" class="btn sm pri" data-act="renomearCategoria">Salvar nome</button><button type="button" class="btn sm" data-act="cancelarEditCat">Cancelar</button></span></span>
       <span id="boxNovaCat" style="display:none;gap:6px;align-items:center"><input id="inNovaCat" maxlength="60" placeholder="Nome da nova categoria" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=salvarCategoria]').click()}"><button type="button" class="btn sm pri" data-act="salvarCategoria">Adicionar</button></span></label>
     <label>Valor (R$) *<input name="valor" type="number" step="0.01" min="0.01" required value="${v.valor}"></label>
     <label>Vencimento *<input name="vencimento" type="date" required value="${v.vencimento}"></label>
@@ -2387,7 +2405,7 @@ async function puxarEnvios(){
       const anexos = (Array.isArray(c.anexos) ? c.anexos : []).slice(0, 5).filter(a=>a && typeof a.caminho==='string' && a.caminho.indexOf(N.dadosId()+'/')===0)
         .map(a=>({nome:String(a.nome||'arquivo').slice(0,120), caminho:a.caminho, tipo:String(a.tipo||'').slice(0,80), tamanho:+a.tamanho||0}));
       const p = {id:'PG-'+String(db.seq++).padStart(4,'0'), eventoId: db.eventos.some(e=>e.id===c.eventoId) ? c.eventoId : '', pessoaId: pes ? pes.id : '',
-        categoria:t('categoria'), valor, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(t('vencimento')) ? t('vencimento') : HOJE, forma: FORMAS.includes(t('forma')) ? t('forma') : FORMAS[0],
+        categoria:catAtual(t('categoria')), valor, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(t('vencimento')) ? t('vencimento') : HOJE, forma: FORMAS.includes(t('forma')) ? t('forma') : FORMAS[0],
         descricao:t('descricao'), link:urlOk(t('link')), centroCusto:'', extras:{}, status: jaPago ? 'pago' : 'aguardando', ...(jaPago?{pagoEm, entrouPago:true}:{}), ...(bancoPag?{bancoPag}:{}), criadoPor:me.id, criadoEm:HOJE,
         solicitante:{nome:solNome, contato:solCont, ...(solU?{usuarioId:solU.id}:{})}, anexos,
         historico:[{quando:agora(), quem:me.id, acao:`Recebido pelo formulário por link — enviado por ${solNome}${solCont?' ('+solCont+')':''}` + (c.importado ? ` · importado da planilha ${String(c.importado).slice(0,80)}` : '') + (c.colado ? ' · colado de uma mensagem do WhatsApp' : '') + (jaPago ? ` · informado como já pago em ${fmt(pagoEm)}` + (bancoPag ? ` · ${bancoPag}` : ' · conta de onde saiu não informada') : ' · solicitação de pagamento')}]};
@@ -2658,9 +2676,37 @@ const acoes = {
   novaCategoria: () => { const b=document.getElementById('boxNovaCat'); if(!b) return; b.style.display='flex'; document.getElementById('inNovaCat').focus(); },
   salvarCategoria: () => { const inp=document.getElementById('inNovaCat'), nome=(inp?.value||'').trim().replace(/\s+/g,' '); if(!nome) return toast('Digite o nome da categoria.');
     const sel=document.querySelector('#fPedido [name=categoria]'); let ja=db.categorias.find(c=>semAcento(c)===semAcento(nome));
-    if(!ja){ db.categorias.push(nome); ja=nome; save(); if(sel){ const o=document.createElement('option'); o.textContent=nome; sel.appendChild(o); } toast('Categoria "'+nome+'" cadastrada'); } else toast('A categoria "'+ja+'" já existe. Selecionei ela para você.');
+    if(!ja){ db.categorias.push(nome); ja=nome; if(db.catRenomes) delete db.catRenomes[nome]; save(); if(sel){ const o=document.createElement('option'); o.textContent=nome; sel.appendChild(o); } toast('Categoria "'+nome+'" cadastrada'); } else toast('A categoria "'+ja+'" já existe. Selecionei ela para você.');
     if(sel){ sel.value=ja; const ci=sel.parentNode.querySelector('.combo-in'); if(ci) ci.value=ja; }
     inp.value=''; document.getElementById('boxNovaCat').style.display='none'; },
+  editarCategoria: () => { if (!isAdmin()) return;
+    const sel = document.querySelector('#fPedido [name=categoria]'), de = sel?.value || '';
+    if (!de) return toast('Escolha primeiro, na lista, a categoria que quer renomear.');
+    const n = db.pedidos.filter(p => p.categoria === de).length, inp = document.getElementById('inEditCat');
+    document.getElementById('boxNovaCat').style.display = 'none';
+    document.getElementById('infoEditCat').innerHTML = `Renomear <b>${h(de)}</b>. ${n ? (n>1 ? 'Os '+n+' lançamentos' : 'O lançamento')+' que usa'+(n>1?'m':'')+' essa categoria passa'+(n>1?'m':'')+' para o nome novo.' : 'Nenhum lançamento usa essa categoria ainda.'}`;
+    inp.value = de; inp.dataset.de = de; delete inp.dataset.juntar;
+    document.querySelector('[data-act=renomearCategoria]').textContent = 'Salvar nome';
+    document.getElementById('boxEditCat').style.display = 'flex'; inp.focus(); inp.select(); },
+  cancelarEditCat: () => { const b = document.getElementById('boxEditCat'); if (b) b.style.display = 'none'; },
+  renomearCategoria: () => { if (!isAdmin()) return;
+    const inp = document.getElementById('inEditCat'), de = inp?.dataset.de || '', para0 = (inp?.value||'').trim().replace(/\s+/g,' ');
+    if (!de || !db.categorias.includes(de)) return toast('Essa categoria não está mais na lista.');
+    if (!para0) return toast('Digite o novo nome da categoria.');
+    if (para0 === de) return toast('O nome continua o mesmo.');
+    const outra = db.categorias.find(c => c !== de && semAcento(c) === semAcento(para0)), para = outra || para0;
+    const btn = document.querySelector('[data-act=renomearCategoria]');
+    if (outra && inp.dataset.juntar !== outra){
+      const n = db.pedidos.filter(p => p.categoria === de).length;
+      inp.dataset.juntar = outra; btn.textContent = 'Juntar as duas';
+      document.getElementById('infoEditCat').innerHTML = `Já existe a categoria <b>${h(outra)}</b>. Se continuar, <b>${h(de)}</b> sai da lista${n?' e '+(n>1?'os '+n+' lançamentos dela passam':'o lançamento dela passa')+' para '+h(outra):''}. Clique em <b>Juntar as duas</b> para confirmar.`;
+      return; }
+    const r = renomearCategoriaEm(de, para);
+    const sel = document.querySelector('#fPedido [name=categoria]');
+    if (sel){ [...sel.options].forEach(o => { if (o.value === de){ if (r.juntou) o.remove(); else { o.textContent = para; o.value = para; } } });
+      sel.value = para; const ci = sel.parentNode.querySelector('.combo-in'); if (ci) ci.value = para; }
+    document.getElementById('boxEditCat').style.display = 'none'; render();
+    toast(`${r.juntou ? '"'+de+'" juntada com "'+para+'"' : 'Categoria renomeada para "'+para+'"'}${r.n ? '. '+(r.n>1 ? r.n+' lançamentos atualizados' : '1 lançamento atualizado') : ''}.`); },
   novaFuncao: () => { const b=document.getElementById('boxNovaFuncao'); if(!b) return; b.style.display='flex'; document.getElementById('inNovaFuncao').focus(); },
   salvarFuncao: txt => { const inp=document.getElementById('inNovaFuncao'), nome=(typeof txt==='string'&&txt?txt:(inp?.value||'')).trim().replace(/\s+/g,' '); if(!nome) return toast('Digite o nome da função.');
     const sel=document.querySelector('#fPessoa [name=funcao]'); let ja=funcoesLista().find(f=>semAcento(f)===semAcento(nome));
@@ -3270,7 +3316,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.18';
+const APP_VERSAO = '9.19';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
