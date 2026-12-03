@@ -306,7 +306,20 @@ const STATUS = {
 const ORDEM = ['aguardando','aprovado','pago','recusado','cancelado'];
 const PERFIS = {admin:'Admin master',dono:'Sócio',produtor:'Produtor'};
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-const FORMAS = ['PIX','Transferência','Boleto','Dinheiro'];
+// Formas de pagamento: as 4 padrão (usadas na exportação para o banco e para a Zig) + as que a gestora cadastrar (db.formas)
+const FORMAS_PADRAO = ['PIX','Transferência','Boleto','Dinheiro'];
+const formasLista = () => [...new Set([...FORMAS_PADRAO, ...((db && db.formas) || [])].filter(Boolean))];
+// nome antigo -> novo, para pedidos que chegarem pelo link do formulário com o nome de antes de renomear
+function formaAtual(f){ let x = f, n = 0; while (db.formaRenomes && db.formaRenomes[x] && n++ < 20) x = db.formaRenomes[x]; return x; }
+// Opções do campo "Forma de pagamento": a lista + a forma que o lançamento já tem (se não estiver mais na lista) + "Nova forma" para a gestora
+const opcoesForma = (atual, nova=true) => [...new Set([...formasLista(), ...(atual ? [atual] : [])])].map(f=>`<option ${atual===f?'selected':''}>${h(f)}</option>`).join('') + (nova && isAdmin() ? '<option value="__novo__">＋ Nova forma de pagamento…</option>' : '');
+// Forma digitada em "＋ Nova forma de pagamento…": se já existir (sem ligar para acento/maiúscula) usa a existente; senão entra na lista
+function guardarForma(f){
+  const nome = String(f||'').trim().replace(/\s+/g,' ').slice(0,40); if (!nome) return '';
+  const ja = formasLista().find(x => semAcento(x) === semAcento(nome)); if (ja) return ja;
+  db.formas = [...(db.formas||[]), nome]; if (db.formaRenomes) delete db.formaRenomes[nome];
+  return nome;
+}
 const KEY = 'demo-pagamentos-eventos-v5';
 const isoLocal = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');   // data no fuso de quem usa (toISOString é UTC e depois das 21h no Brasil já vira o dia seguinte)
 let HOJE = isoLocal(new Date());
@@ -411,7 +424,7 @@ function seed(){
       if (status==='pago') hist.push({quando:(venc<HOJE?venc:HOJE)+'T11:00',quem:'u1',acao:'Marcou como pago'});
       if (status==='recusado') hist.push({quando:addDias(criadoEm,2)+'T16:00',quem:dono,acao:'Recusou o pedido — Motivo: valor acima do combinado'});
       if (status==='cancelado') hist.push({quando:addDias(criadoEm,1)+'T09:00',quem,acao:'Cancelou o pedido — Motivo: pedido duplicado'});
-      pedidos.push({id:'PG-'+String(n++).padStart(4,'0'),eventoId:ev.id,pessoaId:pe.id,categoria:cat,valor,vencimento:venc,forma:pick(FORMAS.slice(0,3)),descricao:`${pe.funcao} — ${ev.nome}`,link:r()<0.7?'https://drive.google.com/nota-fiscal-exemplo':'',status,criadoPor:quem,criadoEm,historico:hist});
+      pedidos.push({id:'PG-'+String(n++).padStart(4,'0'),eventoId:ev.id,pessoaId:pe.id,categoria:cat,valor,vencimento:venc,forma:pick(FORMAS_PADRAO.slice(0,3)),descricao:`${pe.funcao} — ${ev.nome}`,link:r()<0.7?'https://drive.google.com/nota-fiscal-exemplo':'',status,criadoPor:quem,criadoEm,historico:hist});
     }
   }
   // exemplo de histórico: a produtora Carla atualizou os dados bancários da DJ Luna hoje às 09:30
@@ -485,7 +498,7 @@ function render(){
   if (isAdmin()) abas.push(['fluxo','Fluxo de caixa']);
   if (!isProd()) abas.push(['eventos','Eventos']);
   abas.push(['pessoas', 'Pessoas']);
-  if (isAdmin()) abas.push(['categorias','Categorias'],['usuarios','Equipe']);
+  if (isAdmin()) abas.push(['categorias','Categorias'],['formas','Formas de pagamento'],['usuarios','Equipe']);
   if (!abas.some(a=>a[0]===view) && !(view==='conciliacao' && isAdmin())) view='dashboard';
   const emb = (()=>{ try{ return window.self !== window.top; }catch(e){ return true; } })();
   app.innerHTML = (emb ? '' : demoBar()) + `
@@ -496,7 +509,7 @@ function render(){
     <button class="btn sm" data-act="sair">Sair</button></div>
   </header>
   <nav>${abas.map(([k,n])=>`<button class="${view===k?'on':''}" data-act="aba" data-id="${k}">${n}</button>`).join('')}</nav>
-  <main>${({kanban:telaKanban,conciliacao:telaConciliacao,aprovacoes:telaAprovacoes,lista:telaLista,receber:telaReceber,dashboard:telaDash,fluxo:telaFluxo,eventos:telaEventos,pessoas:telaPessoas,categorias:telaCategorias,usuarios:telaUsuarios})[view]()}</main>`;
+  <main>${({kanban:telaKanban,conciliacao:telaConciliacao,aprovacoes:telaAprovacoes,lista:telaLista,receber:telaReceber,dashboard:telaDash,fluxo:telaFluxo,eventos:telaEventos,pessoas:telaPessoas,categorias:telaCategorias,formas:telaFormas,usuarios:telaUsuarios})[view]()}</main>`;
   turbinarSelects(app); filtrosDeColuna(app); fcAjustar();
 }
 function demoBar(){
@@ -648,7 +661,7 @@ function faltasPedido(p){
   const pe = pessoa(p.pessoaId), f = [];
   if (!ccDe(p)) f.push('Centro de custo');
   if (!p.forma) f.push('Forma de pagamento');
-  if (!['Boleto','Dinheiro'].includes(p.forma) && !pe.pix && !pe.conta) f.push('Dados bancários');
+  if (['PIX','Transferência'].includes(p.forma) && !pe.pix && !pe.conta) f.push('Dados bancários');
   if (!p.link && !p.anexo && !(p.anexos||[]).length) f.push('Nota / recibo');
   if (!String(p.descricao||'').trim()) f.push('Descrição');
   extras().filter(c=>c.obrig && !valorExtra(p,c)).forEach(c=>f.push(c.nome));
@@ -1564,6 +1577,41 @@ function formCategoria(i){
   <div class="actions"><button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" id="btRenCat" data-act="${novo?'criarCategoria':'renomearCategoria'}" data-id="${novo?'':i}">${novo?'Cadastrar':'Salvar nome'}</button></div>`, 480);
   const inp = document.getElementById('inEditCat'); inp.focus(); inp.select();
 }
+// ================= FORMAS DE PAGAMENTO (aba só da gestora) =================
+// As 4 padrão não mudam de nome (a exportação para o banco Itaú e para a Zig reconhece por elas).
+// As cadastradas pela gestora podem ser renomeadas (vai para todos os lançamentos, com histórico), juntadas com outra ou excluídas se ninguém usa.
+function usosForma(f){ return db.pedidos.filter(p=>p.forma===f).length + (db.recebimentos||[]).filter(r=>r.forma===f).length; }
+function renomearFormaEm(de, para){
+  const juntou = formasLista().some(f => f !== de && f === para);
+  db.formas = (db.formas||[]).filter(f => f !== de); if (!juntou) db.formas.push(para);
+  let n = 0;
+  const marca = x => { x.forma = para; n++; (x.historico = x.historico || []).push({quando:agora(), quem:me.id, acao:`Forma de pagamento ${juntou?'juntada':'renomeada'} de "${de}" para "${para}" (alteração na lista de formas de pagamento)`}); };
+  db.pedidos.filter(p => p.forma === de).forEach(marca);
+  (db.recebimentos||[]).filter(r => r.forma === de).forEach(marca);
+  db.formaRenomes = db.formaRenomes || {}; delete db.formaRenomes[para]; db.formaRenomes[de] = para;
+  save();
+  return {n, juntou};
+}
+function telaFormas(){
+  const fs = formasLista(), padrao = f => FORMAS_PADRAO.includes(f);
+  return `<div class="toolbar"><h2 style="margin:0">Formas de pagamento</h2><div class="spacer"></div><button class="btn pri sm" data-act="formForma">+ Nova forma de pagamento</button></div>
+  <p class="meta" style="margin:-4px 0 12px">As formas aparecem no pedido de pagamento, em contas a receber e no formulário por link. As 4 padrão não mudam de nome porque a exportação para o banco usa elas. As que você cadastrar podem ser renomeadas: todos os lançamentos que usam a forma passam para o nome novo (fica no histórico de cada um).</p>
+  <div class="panel"><table class="cards"><thead><tr><th>Forma de pagamento</th><th class="right">Lançamentos</th><th></th></tr></thead><tbody>
+  ${fs.map(f=>{ const n = usosForma(f), i = (db.formas||[]).indexOf(f); return `<tr${padrao(f)?'':` class="click" data-act="formForma" data-id="${i}"`}><td>${h(f)}${padrao(f)?' <span class="meta">· padrão</span>':''}</td><td class="right">${n}<span class="meta"> lançamento${n===1?'':'s'}</span></td>
+    <td class="right">${padrao(f)?'':`<span class="btn sm">✏️ Renomear</span>`}</td></tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+function formForma(i){
+  if (!isAdmin()) return;
+  const novo = i === undefined || i === '', de = novo ? '' : (db.formas||[])[+i];
+  if (!novo && (de === undefined || FORMAS_PADRAO.includes(de))) return;
+  const n = novo ? 0 : usosForma(de);
+  modal(`<h3>${novo ? 'Nova forma de pagamento' : 'Renomear forma de pagamento'}</h3>
+  <p class="meta" id="infoEditForma" style="margin:-6px 0 12px">${novo ? 'A forma aparece na lista do pedido de pagamento, em contas a receber e no formulário por link.' : `Renomear <b>${h(de)}</b>. ${n ? (n>1 ? 'Os '+n+' lançamentos' : 'O lançamento')+' que usa'+(n>1?'m':'')+' essa forma passa'+(n>1?'m':'')+' para o nome novo.' : 'Nenhum lançamento usa essa forma ainda.'}`}</p>
+  <form class="form" onsubmit="event.preventDefault();document.getElementById('btRenForma').click()"><label class="full">${novo?'Nome':'Novo nome'}<input id="inEditForma" maxlength="40" value="${h(de)}" placeholder="Ex.: Cartão de crédito"></label></form>
+  <div class="actions">${!novo && !n ? `<button class="btn bad" data-act="excluirForma" data-id="${i}" style="margin-right:auto">Excluir</button>` : ''}<button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" id="btRenForma" data-act="${novo?'criarForma':'renomearForma'}" data-id="${novo?'':i}">${novo?'Cadastrar':'Salvar nome'}</button></div>`, 480);
+  const inp = document.getElementById('inEditForma'); inp.focus(); inp.select();
+}
 function formPedido(id, conf=false){
   const p = id ? db.pedidos.find(x=>x.id===id) : null;
   if (p && !podeEditar(p)) return toast('Você não pode editar este pedido.');
@@ -1585,7 +1633,7 @@ function formPedido(id, conf=false){
       <span id="boxNovaCat" style="display:none;gap:6px;align-items:center"><input id="inNovaCat" maxlength="60" placeholder="Nome da nova categoria" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=salvarCategoria]').click()}"><button type="button" class="btn sm pri" data-act="salvarCategoria">Adicionar</button></span></label>
     <label>Valor (R$) *<input name="valor" type="number" step="0.01" min="0.01" required value="${v.valor}"></label>
     <label>Vencimento *<input name="vencimento" type="date" required value="${v.vencimento}"></label>
-    <label>Forma de pagamento<select name="forma">${FORMAS.map(f=>`<option ${v.forma===f?'selected':''}>${f}</option>`).join('')}</select></label>
+    <label>Forma de pagamento<select name="forma" data-novo="forma">${opcoesForma(v.forma)}</select></label>
     ${p?'':`<label>Repetir<select name="repetir" onchange="document.getElementById('boxMeses').style.display=this.value?'':'none'"><option value="">Não repete (só uma vez)</option><option value="mes">Todo mês (despesa mensal)</option></select></label>
     <label id="boxMeses" style="display:none">Por quantos meses<input name="meses" type="number" min="2" max="36" value="12"><span class="meta" style="font-size:12px">Cria um pedido para cada mês, com o mesmo dia de vencimento.</span></label>`}
     <label>Centro de custo${selectCC('centroCusto', v.centroCusto||'', '— o mesmo do evento —')}</label>
@@ -1641,7 +1689,7 @@ function formLote(){
     <label class="full">Evento<select name="eventoId">${NA}${evs.map(e=>`<option value="${e.id}">${h(e.nome)} — ${fmt(e.data)}</option>`).join('')}<option value="_empresa">— Sem evento (despesa da empresa) —</option></select></label>
     <label>Categoria<select name="categoria">${NA}${db.categorias.map(c=>`<option>${h(c)}</option>`).join('')}</select></label>
     <label>Vencimento<input name="vencimento" type="date"></label>
-    <label>Forma de pagamento<select name="forma">${NA}${FORMAS.map(f=>`<option>${f}</option>`).join('')}</select></label>
+    <label>Forma de pagamento<select name="forma">${NA}${formasLista().map(f=>`<option>${h(f)}</option>`).join('')}</select></label>
     <label>Centro de custo<select name="centroCusto">${NA}${centrosDeCusto().map(c=>`<option>${h(c)}</option>`).join('')}<option value="_limpar">— o mesmo do evento (limpar) —</option></select></label>
     <label class="full">Favorecido<select name="pessoaId">${NA}${[...db.pessoas].filter(x=>x.ativo!==false).sort((a,b)=>a.nome.localeCompare(b.nome)).map(x=>`<option value="${x.id}">${h(x.nome)} — ${h(x.funcao)}</option>`).join('')}</select></label>
     <label class="full">Descrição<input name="descricao" placeholder="— não alterar —"></label>
@@ -1673,6 +1721,7 @@ function salvarPedido(id, conf=false){
     extras:Object.fromEntries(extras().map(c=>[c.id,(d['cx_'+c.id]??'').trim()]).filter(([,v])=>v!==''))};
   // opções novas digitadas nas listas suspensas entram na lista para as próximas vezes
   if (dados.centroCusto && !centrosDeCusto().includes(dados.centroCusto)) db.centrosCusto = [...centrosDeCusto(), dados.centroCusto];
+  if (dados.forma && !formasLista().includes(dados.forma)) dados.forma = guardarForma(dados.forma) || FORMAS_PADRAO[0];
   extras().filter(c=>c.tipo==='lista').forEach(c=>{ const v=dados.extras[c.id]; if (v && !(c.opcoes||[]).includes(v)) c.opcoes=[...(c.opcoes||[]), v]; });
   if (id){
     const p = db.pedidos.find(x=>x.id===id); if(!podeEditar(p)) return;
@@ -2340,7 +2389,7 @@ function opcoesForm(tipo){
   return {...base,
     eventos: [...db.eventos].filter(e=>!e.data || e.data >= desde).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(e=>({id:e.id, nome:e.nome, data:e.data||''})).concat([{id:'_empresa', nome:'Sem evento (despesa da empresa)', data:''}]),
     favorecidos: db.pessoas.filter(p=>p.ativo!==false).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(p=>({id:p.id, nome:p.nome, pix:pixCompleto(p), dh:docResumo(p.doc)})),
-    categorias: [...db.categorias], formas: [...FORMAS], contas: contasBanco(),
+    categorias: [...db.categorias], formas: formasLista(), contas: contasBanco(),
     equipe: db.users.filter(u=>u.ativo!==false).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(u=>({id:u.id, nome:u.nome}))};
 }
 // cria (ou atualiza as opções de) o link deste cliente no banco
@@ -2426,7 +2475,7 @@ async function puxarEnvios(){
       const anexos = (Array.isArray(c.anexos) ? c.anexos : []).slice(0, 5).filter(a=>a && typeof a.caminho==='string' && a.caminho.indexOf(N.dadosId()+'/')===0)
         .map(a=>({nome:String(a.nome||'arquivo').slice(0,120), caminho:a.caminho, tipo:String(a.tipo||'').slice(0,80), tamanho:+a.tamanho||0}));
       const p = {id:'PG-'+String(db.seq++).padStart(4,'0'), eventoId: db.eventos.some(e=>e.id===c.eventoId) ? c.eventoId : '', pessoaId: pes ? pes.id : '',
-        categoria:catAtual(t('categoria')), valor, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(t('vencimento')) ? t('vencimento') : HOJE, forma: FORMAS.includes(t('forma')) ? t('forma') : FORMAS[0],
+        categoria:catAtual(t('categoria')), valor, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(t('vencimento')) ? t('vencimento') : HOJE, forma: formasLista().includes(formaAtual(t('forma'))) ? formaAtual(t('forma')) : FORMAS_PADRAO[0],
         descricao:t('descricao'), link:urlOk(t('link')), centroCusto:'', extras:{}, status: jaPago ? 'pago' : 'aguardando', ...(jaPago?{pagoEm, entrouPago:true}:{}), ...(bancoPag?{bancoPag}:{}), criadoPor:me.id, criadoEm:HOJE,
         solicitante:{nome:solNome, contato:solCont, ...(solU?{usuarioId:solU.id}:{})}, anexos,
         historico:[{quando:agora(), quem:me.id, acao:`Recebido pelo formulário por link — enviado por ${solNome}${solCont?' ('+solCont+')':''}` + (c.importado ? ` · importado da planilha ${String(c.importado).slice(0,80)}` : '') + (c.colado ? ' · colado de uma mensagem do WhatsApp' : '') + (jaPago ? ` · informado como já pago em ${fmt(pagoEm)}` + (bancoPag ? ` · ${bancoPag}` : ' · conta de onde saiu não informada') : ' · solicitação de pagamento')}]};
@@ -2701,6 +2750,30 @@ const acoes = {
     if(sel){ sel.value=ja; const ci=sel.parentNode.querySelector('.combo-in'); if(ci) ci.value=ja; }
     inp.value=''; document.getElementById('boxNovaCat').style.display='none'; },
   formCategoria: i => formCategoria(i),
+  formForma: i => formForma(i),
+  criarForma: () => { if (!isAdmin()) return;
+    const nome = (document.getElementById('inEditForma')?.value||'').trim().replace(/\s+/g,' ');
+    if (!nome) return toast('Digite o nome da forma de pagamento.');
+    const ja = formasLista().find(f => semAcento(f) === semAcento(nome));
+    if (ja) return toast('A forma "'+ja+'" já existe.');
+    guardarForma(nome); save(); fechar(); render(); toast('Forma de pagamento "'+nome+'" cadastrada'); },
+  renomearForma: i => { if (!isAdmin()) return;
+    const de = (db.formas||[])[+i], inp = document.getElementById('inEditForma'), para0 = (inp?.value||'').trim().replace(/\s+/g,' ').slice(0,40);
+    if (!de || FORMAS_PADRAO.includes(de)) return toast('Essa forma de pagamento não pode ser renomeada.');
+    if (!para0) return toast('Digite o novo nome da forma de pagamento.');
+    if (para0 === de) return toast('O nome continua o mesmo.');
+    const outra = formasLista().find(f => f !== de && semAcento(f) === semAcento(para0)), para = outra || para0;
+    if (outra && inp.dataset.juntar !== outra){
+      const n = usosForma(de);
+      inp.dataset.juntar = outra; document.getElementById('btRenForma').textContent = 'Juntar as duas';
+      document.getElementById('infoEditForma').innerHTML = `Já existe a forma <b>${h(outra)}</b>. Se continuar, <b>${h(de)}</b> sai da lista${n?' e '+(n>1?'os '+n+' lançamentos dela passam':'o lançamento dela passa')+' para '+h(outra):''}. Clique em <b>Juntar as duas</b> para confirmar.`;
+      return; }
+    const r = renomearFormaEm(de, para); fechar(); render();
+    toast(`${r.juntou ? '"'+de+'" juntada com "'+para+'"' : 'Forma renomeada para "'+para+'"'}${r.n ? '. '+(r.n>1 ? r.n+' lançamentos atualizados' : '1 lançamento atualizado') : ''}.`); },
+  excluirForma: i => { if (!isAdmin()) return;
+    const de = (db.formas||[])[+i]; if (!de || FORMAS_PADRAO.includes(de)) return;
+    if (usosForma(de)) return toast('Essa forma está em uso. Renomeie ou junte com outra.');
+    db.formas = db.formas.filter(f => f !== de); save(); fechar(); render(); toast('Forma "'+de+'" excluída'); },
   renomearCategoria: i => { if (!isAdmin()) return;
     const de = db.categorias[+i], inp = document.getElementById('inEditCat'), para0 = (inp?.value||'').trim().replace(/\s+/g,' ');
     if (!de) return toast('Essa categoria não está mais na lista.');
@@ -3187,7 +3260,7 @@ function formReceb(id){
   <form class="form" id="fReceb">
     <label class="full">Evento *<select name="eventoId" required><option value="">Escolha o evento…</option>${[...db.eventos].sort((a,b)=>b.data.localeCompare(a.data)).map(e=>`<option value="${e.id}" ${x.eventoId===e.id?'selected':''}>${h(e.nome)} · ${fmt(e.data)}</option>`).join('')}</select></label>
     <label>Origem *<select name="origem" required data-novo="origem">${origens().map(o=>`<option ${x.origem===o?'selected':''}>${h(o)}</option>`).join('')}<option value="__novo__">＋ Nova origem…</option></select></label>
-    <label>Forma<select name="forma">${FORMAS.map(f=>`<option ${x.forma===f?'selected':''}>${f}</option>`).join('')}</select></label>
+    <label>Forma<select name="forma" data-novo="forma">${opcoesForma(x.forma)}</select></label>
     <label class="full">Descrição<input name="descricao" value="${h(x.descricao)}" placeholder="Ex.: repasse da bilheteria, cota de patrocínio…"></label>
     <label>Valor (R$) *<input name="valor" type="number" step="0.01" min="0.01" required value="${x.valor}"></label>
     <label>Data prevista *<input name="previsto" type="date" required value="${x.previsto}"></label>
@@ -3281,7 +3354,7 @@ function montarShows(linhas, nomeArq){
     const s = {nome:String(t('nome')).replace(/\s+/g,' ').slice(0,120), data, dataBruta: data ? '' : String(t('data')), valor: isNaN(valor)?0:Math.round(valor*100)/100,
       previsto: b.previsto!==undefined && t('previsto')!=='' ? dataShow(b.previsto) : data, recebidoEm: t('recebidoEm')!=='' ? dataShow(b.recebidoEm) : '',
       origem:String(t('origem')), forma:String(t('forma')), banco:String(t('banco')), descricao:String(t('descricao')), local:String(t('local')), centroCusto:String(t('centroCusto'))};
-    const fp = FORMAS.find(f=>semAcento(f)===semAcento(s.forma)); if (fp) s.forma = fp;
+    const fp = formasLista().find(f=>semAcento(f)===semAcento(formaAtual(s.forma))); if (fp) s.forma = fp;
     const it = {linha: hdr>=0 ? hdr+n+2 : n+1, s, status:'ok', motivo:'', ev:null, criaEv:false};
     const k = chaveEv(s.nome, s.data);
     if (!s.nome) { it.status='erro'; it.motivo='sem nome do evento'; }
@@ -3322,7 +3395,7 @@ function conferirShows(){
   ${semCab?'<div class="note" style="margin:0 0 12px">A lista veio sem cabeçalho, então eu separei sozinha a data, o valor e o nome de cada linha. Confira se ficou certo antes de lançar.</div>':''}
   <form class="form" id="fImpShows" style="margin:0 0 12px">
     <label>Origem <span class="meta">(para as linhas sem origem)</span><select name="origem">${orgs.map(o=>`<option ${o===(IMP_SH.origem||'Cachê')?'selected':''}>${h(o)}</option>`).join('')}</select></label>
-    <label>Forma <span class="meta">(para as linhas sem forma)</span><select name="forma">${FORMAS.map(f=>`<option ${f===(IMP_SH.forma||'Transferência')?'selected':''}>${f}</option>`).join('')}</select></label></form>
+    <label>Forma <span class="meta">(para as linhas sem forma)</span><select name="forma">${formasLista().map(f=>`<option ${f===(IMP_SH.forma||'Transferência')?'selected':''}>${h(f)}</option>`).join('')}</select></label></form>
   <div style="max-height:46vh;overflow:auto"><table><thead><tr><th class="sel-col" title="Desmarque o que não quer lançar"><input type="checkbox" id="impShTodos" ${ok.every(i=>i.marcado)?'checked':''}></th><th>Linha</th><th>Evento</th><th>Data do evento</th><th class="right">Valor</th><th>Previsto</th><th>Recebido em</th><th>Origem</th><th>Forma</th><th>Descrição</th><th style="min-width:160px">Situação</th></tr></thead><tbody>
   ${it.map((i,n)=>`<tr style="${i.status==='ok'?'':'opacity:.75'}"><td class="sel-col">${i.status==='ok'?`<input type="checkbox" data-impsh="${n}" ${i.marcado?'checked':''}>`:''}</td><td>${i.linha}</td><td><b>${h(i.s.nome||'—')}</b>${i.s.local?`<br><span class="meta">${h(i.s.local)}</span>`:''}${escolha(i,n)}</td><td>${i.s.data?fmt(i.s.data):i.s.dataBruta?`<span style="color:#b91c1c">${h(i.s.dataBruta)}</span>`:'—'}</td><td class="right">${i.s.valor?brl(i.s.valor):'—'}</td><td>${i.s.previsto?fmt(i.s.previsto):'—'}</td><td>${i.s.recebidoEm?fmt(i.s.recebidoEm):'<span class="meta">a receber</span>'}</td><td>${i.s.origem?h(i.s.origem):'<span class="meta">padrão</span>'}</td><td>${i.s.forma?h(i.s.forma):'<span class="meta">padrão</span>'}</td><td style="white-space:normal;min-width:120px">${h(i.s.descricao||'—')}</td><td style="white-space:normal;min-width:180px">${tag(i)}</td></tr>`).join('')}
   </tbody></table></div>
@@ -3381,7 +3454,8 @@ Object.assign(acoes, {
   salvarReceb: id => { if(!isAdmin()) return; const d=lerForm('fReceb'); if(!d) return;
     const orig = String(d.origem||'').trim().replace(/\s+/g,' ').slice(0,60); if (!orig) return toast('Escolha ou digite a origem.');
     if (!origens().includes(orig)) db.origens = [...(db.origens||[]), orig];
-    const dados = {eventoId:d.eventoId, origem:orig, forma:d.forma, descricao:(d.descricao||'').trim()||orig, valor:Number(d.valor)||0, previsto:d.previsto, recebidoEm:d.recebidoEm||'', banco:lembrarBanco(d.banco)};
+    const forma = formasLista().includes(d.forma) ? d.forma : (guardarForma(d.forma) || 'Transferência');
+    const dados = {eventoId:d.eventoId, origem:orig, forma, descricao:(d.descricao||'').trim()||orig, valor:Number(d.valor)||0, previsto:d.previsto, recebidoEm:d.recebidoEm||'', banco:lembrarBanco(d.banco)};
     const recusar = d.situacao==='recusado';
     if (id){ const x=recebimento(id), antes=!!x.recebidoEm, eraRec = x.status==='cancelado'; Object.assign(x,dados); if(recusar) x.status='cancelado'; else delete x.status;
       if (recusar!==eraRec) x.historico.push({quando:agora(),quem:me.id,acao: recusar?'Marcou como recusado':'Voltou a ser válido'});
@@ -3483,7 +3557,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.24';
+const APP_VERSAO = '9.25';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
