@@ -712,7 +712,7 @@ function telaReceber(){
   [...SEL].forEach(id=>{ if(!(db.recebimentos||[]).some(x=>x.id===id)) SEL.delete(id); });
   const k = (s,l,cor) => `<div class="kpi"><div class="l"><span class="dot" style="background:${cor}"></span>${l}</div><div class="v">${brl(soma(s))}</div><div class="s">${qtd(s)} lançamento(s)</div></div>`;
   return `<div class="toolbar"><h2 style="margin:0">Contas a receber</h2><button class="btn bad" id="btnExclSel" data-act="excluirSelReceb" style="${SEL.size?'':'display:none'}">🗑 Excluir selecionados (<span data-sel-n>${SEL.size}</span>)</button><div class="spacer"></div>
-    <button class="btn" data-act="csvReceber">⬇ Exportar Excel (CSV)</button><button class="btn pri" data-act="formReceb">+ Novo recebimento</button></div>
+    <button class="btn" data-act="csvReceber">⬇ Exportar Excel (CSV)</button><button class="btn" data-act="importarShows" title="Lançar vários shows de uma vez, por planilha ou copia e cola">📊 Importar shows</button><button class="btn pri" data-act="formReceb">+ Novo recebimento</button></div>
   <div class="toolbar">${filtrosHTML({status:false, categoria:false})}</div>
   <div class="panel"><table class="filtravel" data-key="receber6"><thead><tr><th class="sel-col" title="Selecionar todos os recebimentos que aparecem na lista"><input type="checkbox" data-sel-todos></th><th>Data</th><th>Nº</th><th>Nome do evento</th><th>Data do evento</th><th class="right">Valor</th><th>Centro de custo</th><th>Origem</th><th>Descrição</th><th>Forma</th><th>Situação</th><th>Banco</th><th>Recebimento</th></tr></thead>
   <tbody>${rs.map(({x,data,sit})=>`<tr class="click${sit==='recusado'?' inativo':''}" data-act="formReceb" data-id="${x.id}" data-valor="${sit==='recusado'?0:x.valor}"><td class="sel-col" data-act="selCel"><input type="checkbox" data-sel="${x.id}" ${SEL.has(x.id)?'checked':''}></td><td data-v="${fmt(data)}">${fmt(data)}${x.recebidoEm?'':'<br><span class="meta">previsto</span>'}</td><td>${x.id}</td><td>${h(evento(x.eventoId).nome)}</td><td>${evento(x.eventoId).data?fmt(evento(x.eventoId).data):'—'}</td><td class="right">${brl(x.valor)}</td><td data-v="${h(evento(x.eventoId).centroCusto||'—')}">${h(evento(x.eventoId).centroCusto||'—')}</td><td>${h(x.origem)}</td><td style="white-space:normal;min-width:180px">${h(x.descricao)}</td><td>${h(x.forma)}</td>
@@ -2770,7 +2770,7 @@ document.addEventListener('click', e => {
   e.stopPropagation();
   acoes[t.dataset.act]?.(t.dataset.id, t.dataset.arg);
 });
-document.addEventListener('change', e => { if (e.target.id==='arqExtrato'){ [...e.target.files].forEach(importarArquivo); e.target.value=''; return; } if (e.target.id==='arqPessoas'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaPessoas(f); return; } if (e.target.id==='arqEventos'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaEventos(f); return; } const k=e.target.dataset?.f; if(k){ F[k]=[...e.target.selectedOptions].map(o=>o.value).filter(Boolean); render(); } });
+document.addEventListener('change', e => { if (e.target.id==='arqExtrato'){ [...e.target.files].forEach(importarArquivo); e.target.value=''; return; } if (e.target.id==='arqPessoas'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaPessoas(f); return; } if (e.target.id==='arqEventos'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaEventos(f); return; } if (e.target.id==='arqShows'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaShows(f); return; } if (e.target.id==='impShTodos'){ document.querySelectorAll('[data-impsh]').forEach(c=>c.checked=e.target.checked); return; } const k=e.target.dataset?.f; if(k){ F[k]=[...e.target.selectedOptions].map(o=>o.value).filter(Boolean); render(); } });
 // Tela de exportação Zig: filtros e plano de contas por categoria
 document.addEventListener('change', e => {
   const ds = e.target.dataset || {};
@@ -3136,6 +3136,136 @@ function formReceb(id){
   <div class="actions">${id?`<button class="btn bad" data-act="excluirReceb" data-id="${id}" style="margin-right:auto">Excluir</button>`:''}<button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" data-act="salvarReceb" data-id="${id||''}">${id?'Salvar alterações':'Lançar recebimento'}</button></div>`, 620);
 }
 
+// ---- Importar shows em Contas a receber: planilha (Excel/CSV) ou copia e cola, confere antes de lançar ----
+// Cada linha vira um recebimento. Se o show ainda não existe em Eventos, ele é criado junto (dá para desmarcar).
+let IMP_SH = null, IMP_SH_TXT = '';
+const COLS_SH = [['nome',/^(nome do evento|evento|show|nome|artista|atracao)/],['data',/^(data do (evento|show)|data|dia)$/],['valor',/^(valor|cache|total|preco)/],
+  ['previsto',/(previst|vencimento|data.*(receb|pagamento|pgto))/],['recebidoEm',/^recebido/],['origem',/^origem/],['forma',/^forma/],['banco',/^(banco|conta)/],
+  ['descricao',/^(descricao|obs|contratante|cliente)/],['local',/^(local|casa|cidade)/],['centroCusto',/^centro/]];
+function importarShows(){
+  if (!isAdmin()) return;
+  modal(`<h3>📊 Importar shows</h3>
+  <p class="meta" style="margin:-6px 0 12px">Cada show vira um recebimento em Contas a receber. Obrigatórios: <b>Evento</b>, <b>Data do evento</b> e <b>Valor</b>. Opcionais: Data prevista do recebimento (se não vier, usa a data do show), Recebido em, Origem, Forma, Banco, Descrição, Local e Centro de custo. Antes de lançar, você confere tudo. Show que ainda não existe em Eventos é criado junto, e o que já foi lançado fica de fora.</p>
+  <div class="panel" style="margin:0 0 12px"><b style="font-size:14px">1. Planilha</b>
+    <div class="btns" style="margin:8px 0 0"><label class="btn pri" style="cursor:pointer">📥 Escolher planilha (Excel ou CSV)<input type="file" id="arqShows" accept=".xlsx,.csv,.txt" hidden></label><button class="btn" data-act="modeloShows">⬇️ Baixar modelo</button></div></div>
+  <div class="panel" style="margin:0"><b style="font-size:14px">2. Ou copie e cole</b>
+    <p class="meta" style="margin:4px 0 8px">Copie as linhas do Excel ou do Google Planilhas (com ou sem o cabeçalho) ou uma lista do WhatsApp, um show por linha. Ex.: <i>12/12 - Show Bar Fua - R$ 5.000,00</i>. Data sem ano usa o próximo dia com essa data.</p>
+    <textarea id="txtShows" rows="7" style="width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);border-radius:8px" placeholder="Evento&#9;Data do evento&#9;Valor&#10;Show Bar Fua&#9;12/12/2026&#9;5.000,00&#10;19/12 - Réveillon Praia - R$ 12.000">${h(IMP_SH_TXT)}</textarea>
+    <div class="btns" style="margin:8px 0 0"><button class="btn pri" data-act="conferirColados">Conferir o que colei</button></div></div>
+  <div class="actions"><button class="btn" data-act="fechar">Cancelar</button></div>`, 720);
+  setTimeout(()=>document.getElementById('txtShows')?.focus(), 50);
+}
+function modeloShows(){
+  const blob = xlsx(['Evento','Data do evento','Valor','Data prevista','Recebido em','Origem','Forma','Banco','Descrição','Local','Centro de custo'],
+    [['Show Bar Fua','12/12/2026','5000','15/12/2026','','Cachê','PIX','','Contratante: Bar Fua','Bar Fua','Shows'],
+     ['Réveillon Praia','31/12/2026','12000','','','Cachê','Transferência','','50% antecipado','Praia do Forte','Shows']], [30,16,14,16,14,16,16,18,30,20,18]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'modelo_importar_shows.xlsx'; a.click();
+}
+// data sem ano (12/12): usa o ano em que essa data ainda não passou há mais de 3 meses
+function dataShow(bruto){
+  if (bruto instanceof Date && !isNaN(bruto)) return bruto.toISOString().slice(0,10);
+  const s = String(bruto??'').trim(), m = s.match(/^(\d{1,2})[\/.-](\d{1,2})$/);
+  if (m){ const dd = m[1].padStart(2,'0'), mm = m[2].padStart(2,'0'); let y = +HOJE.slice(0,4);
+    if ((new Date(HOJE+'T12:00:00') - new Date(`${y}-${mm}-${dd}T12:00:00`))/864e5 > 92) y++; return `${y}-${mm}-${dd}`; }
+  const d = parseData(bruto); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d)) && +d.slice(5,7)<=12 && +d.slice(8,10)<=31 ? d : '';
+}
+const ehDataShow = c => typeof c!=='number' && /^\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?$/.test(String(c).trim());
+const ehValorShow = c => typeof c==='number' ? c>0 : /^(R\$\s*)?-?\d{1,3}(\.\d{3})*(,\d{1,2})?$|^(R\$\s*)?\d+([.,]\d{1,2})?$/i.test(String(c).trim()) && (/R\$|,|\./.test(String(c)) || +String(c).trim() >= 100);
+// linha sem cabeçalho: descobre o que é data, valor e texto em cada célula
+function linhaSemCabecalho(r){
+  let cels = r.map(c=>typeof c==='number'?c:String(c??'').trim()).filter(c=>c!=='');
+  if (cels.length===1 && typeof cels[0]==='string'){ let s = cels[0]; const achados = [];
+    s = s.replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, d=>{ achados.push(d); return ' | '; });
+    s = s.replace(/R\$\s*[\d.,]+|\b\d{1,3}(\.\d{3})+(,\d{1,2})?\b|\b\d+,\d{2}\b/gi, v=>{ achados.push(v.trim()); return ' | '; });
+    cels = [...achados, ...s.split(/\s+[-–—|]\s+|\s*\|\s*|\s+[-–—]\s*$|^\s*[-–—]\s+/)].map(c=>c.trim().replace(/^[-–—:|,]+|[-–—:|,]+$/g,'').trim()).filter(Boolean); }
+  const o = {}, textos = [];
+  cels.forEach(c => { if (ehDataShow(c)){ if (!o.data) o.data = c; else if (!o.previsto) o.previsto = c; else textos.push(c); }
+    else if (!o.valor && ehValorShow(c)) o.valor = c; else textos.push(String(c)); });
+  o.nome = textos[0]||''; if (textos[1]) o.local = textos[1]; if (textos.length>2) o.descricao = textos.slice(2).join(' · ');
+  return o;
+}
+function separarColado(txt){
+  return String(txt||'').replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim()).map(l => l.includes('\t') ? l.split('\t') : l.includes(';') ? l.split(';') : [l]);
+}
+function montarShows(linhas, nomeArq){
+  const hdr = linhas.slice(0,15).findIndex(r => { const c = r.map(x=>semAcento(String(x??'')).trim());
+    return c.some(x=>COLS_SH[0][1].test(x)) && c.some(x=>/^(valor|cache|total|preco)/.test(x)); });
+  const col = {};
+  if (hdr >= 0){ const cab = linhas[hdr].map(c=>semAcento(String(c??'')).trim());
+    COLS_SH.forEach(([k,re]) => { const i = cab.findIndex((c,j)=>c && re.test(c) && !Object.values(col).includes(j)); if (i>=0) col[k] = i; }); }
+  const chaveEv = (n,d) => semAcento(n).replace(/\s+/g,' ').trim()+'|'+d;
+  const evApp = {}; db.eventos.forEach(e=>{ evApp[chaveEv(e.nome,e.data)] = e; });
+  const vistos = {}, itens = [];
+  linhas.slice(hdr+1).forEach((r, n) => {
+    if (!r.some(c=>String(c??'').trim())) return;
+    const b = hdr>=0 ? Object.fromEntries(Object.entries(col).map(([k,i])=>[k, r[i]??''])) : linhaSemCabecalho(r);
+    const t = k => typeof b[k]==='number' ? b[k] : String(b[k]??'').trim();
+    const data = dataShow(b.data), valor = Math.abs(parseValor(b.valor));
+    const s = {nome:String(t('nome')).replace(/\s+/g,' ').slice(0,120), data, valor: isNaN(valor)?0:Math.round(valor*100)/100,
+      previsto: b.previsto!==undefined && t('previsto')!=='' ? dataShow(b.previsto) : data, recebidoEm: t('recebidoEm')!=='' ? dataShow(b.recebidoEm) : '',
+      origem:String(t('origem')), forma:String(t('forma')), banco:String(t('banco')), descricao:String(t('descricao')), local:String(t('local')), centroCusto:String(t('centroCusto'))};
+    const fp = FORMAS.find(f=>semAcento(f)===semAcento(s.forma)); if (fp) s.forma = fp;
+    const it = {linha: hdr>=0 ? hdr+n+2 : n+1, s, status:'ok', motivo:'', ev:null, criaEv:false};
+    const k = chaveEv(s.nome, s.data);
+    if (!s.nome) { it.status='erro'; it.motivo='sem nome do evento'; }
+    else if (!s.data) { it.status='erro'; it.motivo='data do evento inválida (use dd/mm/aaaa)'; }
+    else if (!s.valor) { it.status='erro'; it.motivo='sem valor'; }
+    else if (!s.previsto) { it.status='erro'; it.motivo='data prevista inválida'; }
+    else if (t('recebidoEm')!=='' && !s.recebidoEm) { it.status='erro'; it.motivo='data de "recebido em" inválida'; }
+    else { it.ev = evApp[k] || null; it.criaEv = !it.ev;
+      const ja = it.ev && (db.recebimentos||[]).find(x=>x.eventoId===it.ev.id && x.status!=='cancelado' && Math.abs(x.valor-s.valor)<0.005);
+      if (ja) { it.status='ja'; it.motivo='já lançado ('+ja.id+')'; }
+      else if (vistos[k+'|'+s.valor]) { it.status='ja'; it.motivo='repetido na lista (linha '+vistos[k+'|'+s.valor]+')'; }
+      else vistos[k+'|'+s.valor] = it.linha; }
+    itens.push(it);
+  });
+  if (!itens.length) return toast(hdr>=0 ? 'A lista não tem nenhum show abaixo do cabeçalho.' : 'Não encontrei nenhum show na lista.');
+  IMP_SH = {itens, nome:nomeArq, semCab: hdr<0}; conferirShows();
+}
+async function lerPlanilhaShows(file){
+  const nome = file.name.toLowerCase();
+  try {
+    const linhas = nome.endsWith('.xlsx') ? await lerXLSX(await file.arrayBuffer()) : (nome.endsWith('.csv') || nome.endsWith('.txt')) ? lerCSV(await lerTexto(file)) : null;
+    if (!linhas) return toast('Formato não suportado. Use Excel (.xlsx) ou CSV.');
+    montarShows(linhas, file.name);
+  } catch(err){ console.error(err); toast('Não consegui ler o arquivo: ' + err.message); }
+}
+function conferirShows(){
+  const {itens:it, nome, semCab} = IMP_SH, ok = it.filter(i=>i.status==='ok'), ja = it.filter(i=>i.status==='ja'), er = it.filter(i=>i.status==='erro');
+  const novosEv = new Set(ok.filter(i=>i.criaEv).map(i=>semAcento(i.s.nome)+'|'+i.s.data)).size;
+  const orgs = [...new Set(['Cachê', ...origens()])];
+  const tag = i => i.status==='ok' ? (i.criaEv ? '<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">cria o evento</small>' : '<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">evento já cadastrado</small>')
+    : i.status==='ja' ? `<span class="tag" style="background:var(--cancelado)">Fica de fora</span><br><small style="color:var(--muted)">${h(i.motivo)}</small>` : `<span class="tag" style="background:var(--recusado)">Erro</span><br><small style="color:#b91c1c">${h(i.motivo)}</small>`;
+  const tot = ok.reduce((a,i)=>a+i.s.valor,0);
+  modal(`<h3>📊 ${h(nome)}: confira antes de lançar</h3>
+  <p class="meta" style="margin:-6px 0 12px"><b>${ok.length}</b> ${ok.length===1?'show novo':'shows novos'} (${brl(tot)})${novosEv?` · <b>${novosEv}</b> ${novosEv===1?'evento será criado':'eventos serão criados'} em Eventos`:''}${ja.length?` · <b>${ja.length}</b> já ${ja.length===1?'lançado':'lançados'} (não serão duplicados)`:''}${er.length?` · <b style="color:#b91c1c">${er.length}</b> com erro (corrija e importe de novo)`:''}</p>
+  ${semCab?'<div class="note" style="margin:0 0 12px">A lista veio sem cabeçalho, então eu separei sozinha a data, o valor e o nome de cada linha. Confira se ficou certo antes de lançar.</div>':''}
+  <form class="form" id="fImpShows" style="margin:0 0 12px">
+    <label>Origem <span class="meta">(para as linhas sem origem)</span><select name="origem">${orgs.map(o=>`<option ${o==='Cachê'?'selected':''}>${h(o)}</option>`).join('')}</select></label>
+    <label>Forma <span class="meta">(para as linhas sem forma)</span><select name="forma">${FORMAS.map(f=>`<option ${f==='Transferência'?'selected':''}>${f}</option>`).join('')}</select></label></form>
+  <div style="max-height:46vh;overflow:auto"><table><thead><tr><th class="sel-col" title="Desmarque o que não quer lançar"><input type="checkbox" id="impShTodos" checked></th><th>Linha</th><th>Evento</th><th>Data do evento</th><th class="right">Valor</th><th>Previsto</th><th>Recebido em</th><th>Origem</th><th>Forma</th><th>Descrição</th><th style="min-width:160px">Situação</th></tr></thead><tbody>
+  ${it.map((i,n)=>`<tr style="${i.status==='ok'?'':'opacity:.75'}"><td class="sel-col">${i.status==='ok'?`<input type="checkbox" data-impsh="${n}" checked>`:''}</td><td>${i.linha}</td><td><b>${h(i.s.nome||'—')}</b>${i.s.local?`<br><span class="meta">${h(i.s.local)}</span>`:''}</td><td>${i.s.data?fmt(i.s.data):'—'}</td><td class="right">${i.s.valor?brl(i.s.valor):'—'}</td><td>${i.s.previsto?fmt(i.s.previsto):'—'}</td><td>${i.s.recebidoEm?fmt(i.s.recebidoEm):'<span class="meta">a receber</span>'}</td><td>${i.s.origem?h(i.s.origem):'<span class="meta">padrão</span>'}</td><td>${i.s.forma?h(i.s.forma):'<span class="meta">padrão</span>'}</td><td style="white-space:normal;min-width:140px">${h(i.s.descricao||'—')}</td><td style="white-space:normal">${tag(i)}</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="actions"><button class="btn" data-act="importarShows">Voltar</button><button class="btn pri" id="btnImpShows" data-act="confirmarImpShows" ${ok.length?'':'disabled'}>Lançar ${ok.length} ${ok.length===1?'show':'shows'}</button></div>`, 1100);
+}
+function confirmarImpShows(){
+  if (!IMP_SH || !isAdmin()) return; const d = lerForm('fImpShows'); if (!d) return;
+  const marcados = new Set([...document.querySelectorAll('[data-impsh]')].filter(c=>c.checked).map(c=>+c.dataset.impsh));
+  const ok = IMP_SH.itens.filter((i,n)=>i.status==='ok' && marcados.has(n)); if (!ok.length) return toast('Marque pelo menos um show.');
+  const criados = {}; let nEv = 0;
+  db.recSeq = (db.recSeq || db.recebimentos.length+1);
+  ok.forEach(i => { const s = i.s; let ev = i.ev;
+    if (!ev){ const k = semAcento(s.nome).replace(/\s+/g,' ').trim()+'|'+s.data;
+      ev = criados[k] || db.eventos.find(e=>semAcento(e.nome).replace(/\s+/g,' ').trim()+'|'+e.data===k);
+      if (!ev){ ev = {id:uid('e'), nome:s.nome, data:s.data, local:s.local, responsavel:'', centroCusto:s.centroCusto, orcamento:0, serie:''}; db.eventos.push(ev); criados[k] = ev; nEv++;
+        if (s.centroCusto && !centrosDeCusto().includes(s.centroCusto)) db.centrosCusto = [...centrosDeCusto(), s.centroCusto]; } }
+    const orig = (s.origem || d.origem || 'Cachê').replace(/\s+/g,' ').slice(0,60); if (!origens().includes(orig)) db.origens = [...(db.origens||[]), orig];
+    db.recebimentos.push({id:'RC-'+String(db.recSeq++).padStart(4,'0'), eventoId:ev.id, origem:orig, forma:s.forma||d.forma, descricao:s.descricao||orig, valor:s.valor, previsto:s.previsto, recebidoEm:s.recebidoEm||'', banco:lembrarBanco(s.banco),
+      historico:[{quando:agora(),quem:me.id,acao:'Importou o recebimento ('+IMP_SH.nome+')'}]}); });
+  IMP_SH = null; IMP_SH_TXT = ''; save(); fechar(); render();
+  toast(ok.length + (ok.length===1 ? ' show lançado' : ' shows lançados') + (nEv ? ' · ' + nEv + (nEv===1 ? ' evento criado' : ' eventos criados') : ''));
+}
+
 function csvFluxo(){
   const lista = movimentosFluxo().filter(m=>passaFC(m)).filter(m=>FC.aba==='resumo' || (FC.aba==='pagamentos')===(m.tipo==='saida')).sort((a,b)=>a.data.localeCompare(b.data));
   const linhas = [['Data','Tipo','Nº','Evento','Favorecido / Origem','Categoria / Descrição','Forma','Situação','Entrada','Saída']];
@@ -3164,6 +3294,10 @@ Object.assign(acoes, {
   fcEvento: id => { FC.evento = FC.evento.includes(id) ? FC.evento.filter(e=>e!==id) : [id]; render(); window.scrollTo(0,0); },
   fcCsv: () => csvFluxo(),
   formReceb: id => formReceb(id),
+  importarShows: () => importarShows(),
+  modeloShows: () => modeloShows(),
+  conferirColados: () => { const t = document.getElementById('txtShows')?.value||''; if (!t.trim()) return toast('Cole a lista de shows no campo.'); IMP_SH_TXT = t; montarShows(separarColado(t), 'Lista colada'); },
+  confirmarImpShows: () => confirmarImpShows(),
   csvReceber: () => csvReceber(),
   salvarReceb: id => { if(!isAdmin()) return; const d=lerForm('fReceb'); if(!d) return;
     const orig = String(d.origem||'').trim().replace(/\s+/g,' ').slice(0,60); if (!orig) return toast('Escolha ou digite a origem.');
@@ -3270,7 +3404,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.18';
+const APP_VERSAO = '9.19';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
