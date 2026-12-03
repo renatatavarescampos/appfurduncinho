@@ -814,6 +814,8 @@ function formColunas(){
   <div class="actions"><button class="btn" data-act="colPadrao">Voltar ao padrão</button><div class="spacer"></div><button class="btn" data-act="colCancelar">Cancelar</button><button class="btn pri" data-act="colSalvar">Salvar</button></div>`, 480);
 }
 const DASH_VIS = 'lucro';
+const lucroPer = () => LF.per && !LF.serie;   // gráfico de lucro com período escolhido (data inicial e final)
+const naPer = d => (!LF.de || d>=LF.de) && (!LF.ate || d<=LF.ate);
 let LUCRO_POR = 'mes';    // gráfico de lucro: 'mes' (total do mês, uma coluna por centro de custo) ou 'evento' (uma barra por evento)
 const CORES_CC = ['#002620','#c37f36','#efbb3c','#702b16','#0026208c','#c37f368c','#efbb3c99','#702b168c'];   // cores da marca para os centros de custo   // o dashboard mostra só o lucro por evento (visão anual ou mensal)
 function telaDash(){
@@ -837,7 +839,7 @@ function telaDash(){
   // lucro por evento: eventos do ano escolhido (e do mês, se filtrado, pela data do evento)
   // filtros do lucro: centro de custo e evento recorrente (todas as edições, de qualquer ano)
   const RAT = rateios();
-  const lucroEv = db.eventos.filter(e=>(LF.serie ? serieDe(e)===LF.serie : anosSel.includes(e.data.slice(0,4)) && passa(F.mes, e.data.slice(5,7)) && passa(F.evento, e.id)) && (!LF.cc || (e.centroCusto||'')===LF.cc))
+  const lucroEv = db.eventos.filter(e=>(LF.serie ? serieDe(e)===LF.serie : (lucroPer() ? naPer(e.data) : anosSel.includes(e.data.slice(0,4)) && passa(F.mes, e.data.slice(5,7))) && passa(F.evento, e.id)) && (!LF.cc || (e.centroCusto||'')===LF.cc))
     .sort((a,b)=>a.data.localeCompare(b.data)).map(e=>{
       const receita = (db.recebimentos||[]).filter(r=>r.eventoId===e.id && r.status!=='cancelado').reduce((a,r)=>a+r.valor,0);
       const custo = visiveis().filter(p=>p.eventoId===e.id && !['recusado','cancelado'].includes(p.status)).reduce((a,p)=>a+p.valor,0)
@@ -854,7 +856,7 @@ function telaDash(){
   const dashItens = [
     ...visiveis().filter(p=>evsSel.has(p.eventoId) && !['recusado','cancelado'].includes(p.status)).map(p=>({eventoId:p.eventoId, categoria:p.categoria, valor:p.valor})),
     ...Object.entries(RAT).filter(([id])=>evsSel.has(id)).flatMap(([id,rs])=>rs.map(r=>({eventoId:id, categoria:r.p.categoria, valor:r.valor}))),
-    ...(LF.cc||LF.serie||F.evento.length ? [] : visiveis().filter(p=>!p.eventoId && !ratIds.has(p.id) && !['recusado','cancelado'].includes(p.status) && anosSel.includes(p.vencimento.slice(0,4)) && passa(F.mes,p.vencimento.slice(5,7))).map(p=>({eventoId:'', categoria:p.categoria, valor:p.valor})))
+    ...(LF.cc||LF.serie||F.evento.length ? [] : visiveis().filter(p=>!p.eventoId && !ratIds.has(p.id) && !['recusado','cancelado'].includes(p.status) && (lucroPer() ? naPer(p.vencimento) : anosSel.includes(p.vencimento.slice(0,4)) && passa(F.mes,p.vencimento.slice(5,7)))).map(p=>({eventoId:'', categoria:p.categoria, valor:p.valor})))
   ];
   const graficoLucro = lucroEv.length ? `<div class="graf-rola"><div style="display:flex;gap:0;padding-top:4px;justify-content:center;min-width:${lucroEv.length*62}px">${lucroEv.map(x=>{
       // tamanhos em pixels: lucro acima da linha do zero, prejuízo abaixo, na mesma escala; os rótulos têm espaço próprio
@@ -952,8 +954,9 @@ function telaDash(){
           <div class="s">A pagar vencido: <b>${brl(sm(pagAtr))}</b> (${pagAtr.length})</div>
           ${isProd()?'':`<div class="s">A receber atrasado: <b>${brl(sm(recAtr))}</b> (${recAtr.length})</div>`}</div>`; })()}
   </div>
-  <div class="panel">${isProd()?'':/* gráfico mensal: só gestora e sócios */`<div class="toolbar" style="margin:0 0 4px"><b>Lucro por ${LUCRO_POR==='mes'?'mês':'evento'} — ${LF.serie?h(LF.serie)+' · todas as edições':(F.mes.length?[...F.mes].sort().map(m=>MESES[+m-1]).join(', ')+'/':'')+anoSel}${LF.cc?' · '+h(LF.cc):''}</b>
-    ${LF.serie?'':`<div style="display:flex;gap:4px;margin-left:8px"><button class="btn sm ${F.mes.length?'':'pri'}" data-act="lucroAno">Visão anual</button><button class="btn sm ${F.mes.length?'pri':''}" data-act="lucroMes">Visão mensal</button></div>`}
+  <div class="panel">${isProd()?'':/* gráfico mensal: só gestora e sócios */`<div class="toolbar" style="margin:0 0 4px"><b>Lucro por ${LUCRO_POR==='mes'?'mês':'evento'} — ${LF.serie?h(LF.serie)+' · todas as edições':lucroPer()?(LF.de?fmt(LF.de):'início')+' a '+(LF.ate?fmt(LF.ate):'hoje em diante'):(F.mes.length?[...F.mes].sort().map(m=>MESES[+m-1]).join(', ')+'/':'')+anoSel}${LF.cc?' · '+h(LF.cc):''}</b>
+    ${LF.serie?'':`<div style="display:flex;gap:4px;margin-left:8px"><button class="btn sm ${F.mes.length||LF.per?'':'pri'}" data-act="lucroAno">Visão anual</button><button class="btn sm ${F.mes.length&&!LF.per?'pri':''}" data-act="lucroMes">Visão mensal</button><button class="btn sm ${LF.per?'pri':''}" data-act="lucroPeriodo" title="Escolher a data inicial e a final">Período</button></div>
+    ${LF.per?`<div style="display:flex;gap:4px;align-items:center;font-size:12px">De <input type="date" data-lf="de" value="${h(LF.de||'')}" style="padding:4px 6px;border:1px solid var(--line);border-radius:8px"> até <input type="date" data-lf="ate" value="${h(LF.ate||'')}" style="padding:4px 6px;border:1px solid var(--line);border-radius:8px"></div>`:''}`}
     <div style="display:flex;gap:4px;margin-left:6px" title="Como agrupar o lucro"><button class="btn sm ${LUCRO_POR==='mes'?'pri':''}" data-act="lucroPor" data-id="mes">Por mês e centro de custo</button><button class="btn sm ${LUCRO_POR==='evento'?'pri':''}" data-act="lucroPor" data-id="evento">Por evento</button></div>
     <select data-lf="cc" title="Centro de custo" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;margin-left:6px"><option value="">Todos os centros de custo</option>${centrosDeCusto().map(c=>`<option ${LF.cc===c?'selected':''}>${h(c)}</option>`).join('')}</select>
     <select data-lf="serie" title="Evento (todas as edições)" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px"><option value="">Todos os eventos</option>${[...new Set(db.eventos.map(serieDe))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(x=>{const n=db.eventos.filter(e=>serieDe(e)===x).length;return `<option value="${h(x)}" ${LF.serie===x?'selected':''}>${h(x)}${n>1?' ('+n+' edições)':''}</option>`;}).join('')}</select>
@@ -962,7 +965,7 @@ function telaDash(){
       ? `<div class="legend" style="margin-left:auto;align-items:center">${LUCRO_POR==='mes'?'':'<span><i class="dot" style="background:#002620"></i>Lucro</span><span><i class="dot" style="background:#ef4444"></i>Prejuízo</span>'}<span class="lucro-tots"><span>Total de recebimentos: <b style="color:#002620">${brl(recTotal)}</b></span><span>Total de pagamentos: <b style="color:#ef4444">${brl(pagTotal)}</b></span><span>Total do período: <b style="color:${lucroTotal>=0?'#002620':'#ef4444'}">${brl(lucroTotal)}</b></span></span></div></div>`
       : `<div class="legend"><span><i class="dot" style="background:var(--pago)"></i>Pago</span><span><i class="dot" style="background:var(--aprovado)"></i>A pagar</span><span><i class="dot" style="background:var(--aguardando)"></i>Aguardando aprovação</span></div></div>`}
     ${DASH_VIS==='lucro'
-      ? `${F.mes.length&&!LF.serie?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 0">${MESES.map((m,i)=>{const mm=String(i+1).padStart(2,'0');return `<button class="btn sm ${F.mes.includes(mm)?'pri':''}" data-act="lucroMesSel" data-id="${mm}">${m}</button>`;}).join('')}</div>`:''}${LUCRO_POR==='mes'?graficoLucroMes:graficoLucro}<div class="meta">${LUCRO_POR==='mes'?'Cada mês mostra o total (todos os centros de custo) e uma coluna por centro de custo, somando o lucro dos eventos daquele mês. Valor em vermelho abaixo da linha é prejuízo. Clique em uma coluna para ver os eventos. ':''}Lucro = receitas do evento (recebidas e a receber) − custos (pedidos válidos). ${LF.serie?'Mostrando todas as edições deste evento, de todos os anos.':'Escolha o ano e o mês nos filtros de cima: no mês, entram só os eventos daquele mês.'} Filtre por centro de custo ou por evento para comparar edições. Clique em um evento para ver as movimentações.</div>${LUCRO_POR==='mes'?'':linhaLucro}`
+      ? `${F.mes.length&&!LF.serie&&!LF.per?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 0">${MESES.map((m,i)=>{const mm=String(i+1).padStart(2,'0');return `<button class="btn sm ${F.mes.includes(mm)?'pri':''}" data-act="lucroMesSel" data-id="${mm}">${m}</button>`;}).join('')}</div>`:''}${LUCRO_POR==='mes'?graficoLucroMes:graficoLucro}<div class="meta">${LUCRO_POR==='mes'?'Cada mês mostra o total (todos os centros de custo) e uma coluna por centro de custo, somando o lucro dos eventos daquele mês. Valor em vermelho abaixo da linha é prejuízo. Clique em uma coluna para ver os eventos. ':''}Lucro = receitas do evento (recebidas e a receber) − custos (pedidos válidos). ${LF.serie?'Mostrando todas as edições deste evento, de todos os anos.':lucroPer()?'Período: entram os eventos com data entre a inicial e a final.':'Escolha o ano e o mês nos filtros de cima, ou clique em Período para escolher a data inicial e a final.'} Filtre por centro de custo ou por evento para comparar edições. Clique em um evento para ver as movimentações.</div>${LUCRO_POR==='mes'?'':linhaLucro}`
       : DASH_VIS==='evento'
       ? `<div class="chart">${porEv.map(x=>barra(x.pago+x.aprovado+x.aguardando, x, maxEv, 'pagosEvento', x.e.id, x.e.nome, false, x.e.nome+' ('+fmt(x.e.data)+')')).join('') || '<div class="empty" style="flex:1">Nenhum pagamento de evento neste período</div>'}</div>
     <div class="meta">Clique na barra de um evento para ver a relação dos pagamentos dele.</div>`
@@ -1013,7 +1016,7 @@ function verAtrasos(){
 // Eventos de um mês e centro de custo (coluna do gráfico Lucro por mês)
 function lucroGrupo(id){
   const [k, cc] = [id.slice(0,7), id.slice(8)], RAT = rateios();
-  const evs = db.eventos.filter(e=>e.data.slice(0,7)===k && (e.centroCusto||'Sem centro de custo')===cc && (!LF.serie || serieDe(e)===LF.serie) && passa(F.evento, e.id)).sort((a,b)=>a.data.localeCompare(b.data)).map(e=>{
+  const evs = db.eventos.filter(e=>e.data.slice(0,7)===k && (e.centroCusto||'Sem centro de custo')===cc && (!LF.serie || serieDe(e)===LF.serie) && (!lucroPer() || naPer(e.data)) && passa(F.evento, e.id)).sort((a,b)=>a.data.localeCompare(b.data)).map(e=>{
     const receita = (db.recebimentos||[]).filter(r=>r.eventoId===e.id && r.status!=='cancelado').reduce((a,r)=>a+r.valor,0);
     const custo = visiveis().filter(p=>p.eventoId===e.id && !['recusado','cancelado'].includes(p.status)).reduce((a,p)=>a+p.valor,0) + (RAT[e.id]||[]).reduce((a,r)=>a+r.valor,0);
     return {e, receita, custo, lucro:receita-custo}; }).filter(x=>x.receita || x.custo);
@@ -2710,10 +2713,11 @@ const acoes = {
   gerarItau: () => gerarItau(),
   gerarZig: () => gerarZig(),
   pagosEvento: id => pagosEvento(id),
-  lucroAno: () => { F.mes = []; render(); },
-  lucroLimpar: () => { LF = {cc:'', serie:''}; render(); },
-  lucroMes: () => { if (!F.mes.length) F.mes = [HOJE.slice(5,7)]; render(); },
-  lucroMesSel: mm => { F.mes = [mm]; render(); },
+  lucroAno: () => { F.mes = []; LF.per = false; render(); },
+  lucroLimpar: () => { LF = {...LF, cc:'', serie:''}; render(); },
+  lucroMes: () => { LF.per = false; if (!F.mes.length) F.mes = [HOJE.slice(5,7)]; render(); },
+  lucroPeriodo: () => { LF.per = true; if (!LF.de && !LF.ate){ LF.de = HOJE.slice(0,8)+'01'; LF.ate = HOJE; } render(); },
+  lucroMesSel: mm => { F.mes = [mm]; LF.per = false; render(); },
   lucroPor: v => { LUCRO_POR = v; try{ localStorage.setItem('lucroPor', v); }catch(e){} render(); },
   lucroGrupo: id => lucroGrupo(id),
   // Cartões do Dashboard: abre a Lista com o mesmo período/evento/categoria e o status do cartão
@@ -2978,7 +2982,7 @@ const ORIGENS = ['Bilheteria','Bar','Patrocínio','Repasse de plataforma','Alugu
 // lista de origens: as padrão + as criadas (＋ Nova origem…) + as que já estão em algum recebimento; "Outros" fica por último
 const origens = () => { const l = [...new Set([...ORIGENS.filter(o=>o!=='Outros'), ...(db.origens||[]), ...(db.recebimentos||[]).map(r=>r.origem)].filter(Boolean))]; return [...l.filter(o=>o!=='Outros'), 'Outros']; };
 try{ if (['mes','evento'].includes(localStorage.getItem('lucroPor'))) LUCRO_POR = localStorage.getItem('lucroPor'); }catch(e){}
-let LF = {cc:'', serie:''}; // filtros do gráfico de lucro
+let LF = {cc:'', serie:'', per:false, de:'', ate:''}; // filtros do gráfico de lucro
 let FC = {ano:[String(new Date().getFullYear())], mes:[], evento:[], situacao:[], aba:'resumo', diario:null, dia:null};
 function seedRecebimentos(eventos, pedidos){
   // Exemplo: receita de cada evento calculada a partir dos custos dele (alguns dão lucro, outros prejuízo)
