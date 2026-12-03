@@ -813,11 +813,10 @@ function formColunas(){
   <div style="margin-top:6px"><a href="#" data-act="campos">＋ Criar um campo novo</a></div>
   <div class="actions"><button class="btn" data-act="colPadrao">Voltar ao padrão</button><div class="spacer"></div><button class="btn" data-act="colCancelar">Cancelar</button><button class="btn pri" data-act="colSalvar">Salvar</button></div>`, 480);
 }
-const DASH_VIS = 'lucro';
+const DASH_VIS = 'lucro';   // o dashboard mostra só o lucro por evento (visão anual ou mensal)
 const lucroPer = () => LF.per && !LF.serie;   // gráfico de lucro com período escolhido (data inicial e final)
 const naPer = d => (!LF.de || d>=LF.de) && (!LF.ate || d<=LF.ate);
 let LUCRO_POR = 'mes';    // gráfico de lucro: 'mes' (total do mês, uma coluna por centro de custo) ou 'evento' (uma barra por evento)
-const CORES_CC = ['#002620','#c37f36','#efbb3c','#702b16','#0026208c','#c37f368c','#efbb3c99','#702b168c'];   // cores da marca para os centros de custo   // o dashboard mostra só o lucro por evento (visão anual ou mensal)
 function telaDash(){
   const base = filtrar(visiveis(), {status:false});
   const soma = s => base.filter(p=>p.status===s).reduce((a,p)=>a+p.valor,0);
@@ -872,7 +871,6 @@ function telaDash(){
   // lucro por mês: total de cada mês (pela data do evento), com uma coluna por centro de custo
   const SEM_CC = 'Sem centro de custo';
   const ccsLucro = [...new Set(lucroEv.map(x=>x.e.centroCusto||SEM_CC))].sort((a,b)=>a===SEM_CC?1:b===SEM_CC?-1:a.localeCompare(b,'pt-BR'));
-  const corCC = cc => CORES_CC[ccsLucro.indexOf(cc) % CORES_CC.length];
   const lucroMeses = Object.values(lucroEv.reduce((g,x)=>{ const k=x.e.data.slice(0,7), cc=x.e.centroCusto||SEM_CC;
       const m = g[k] = g[k] || {k, total:0, cc:{}}; m.total += x.lucro;
       const c = m.cc[cc] = m.cc[cc] || {cc, lucro:0, receita:0, custo:0, n:0}; c.lucro += x.lucro; c.receita += x.receita; c.custo += x.custo; c.n++; return g; }, {}))
@@ -883,15 +881,15 @@ function telaDash(){
       const pMax = Math.max(0,...cols), nMax = Math.max(0,...cols.map(v=>-v)), esc = Math.max(1,pMax+nMax);
       const AREA = 190, pxTopo = Math.round((!nMax ? 100 : !pMax ? 0 : Math.min(85, Math.max(15, pMax/esc*100)))/100*AREA), pxBaixo = AREA - pxTopo;
       const larg = 54;   // largura de cada coluna (centro de custo)
-      return `<div class="legend" style="margin:6px 0 2px">${ccsLucro.map(c=>`<span><i class="dot" style="background:${corCC(c)}"></i>${h(c)}</span>`).join('')}</div>
-      <div class="graf-rola"><div style="display:flex;gap:14px;padding-top:4px;justify-content:center;min-width:${lucroMeses.reduce((a,m)=>a+Math.max(m.cols.length*larg,116)+14,0)}px">${lucroMeses.map(m=>`
+      return `<div class="graf-rola"><div style="display:flex;gap:14px;padding-top:4px;justify-content:center;min-width:${lucroMeses.reduce((a,m)=>a+Math.max(m.cols.length*larg,116)+14,0)}px">${lucroMeses.map(m=>`
         <div style="display:flex;flex-direction:column;flex:${m.cols.length} 1 0;min-width:${Math.max(m.cols.length*larg,116)}px;max-width:${m.cols.length*150}px">
           <div style="display:flex">${m.cols.map(c=>{
             const pos = c.lucro>=0, alt = Math.max(3, Math.round(pos ? c.lucro/(pMax||1)*pxTopo : -c.lucro/(nMax||1)*pxBaixo));
             return `<div data-act="lucroGrupo" data-id="${m.k}|${h(c.cc)}" style="flex:1;min-width:${larg}px;display:flex;flex-direction:column;cursor:pointer" data-tip="${h(c.cc)} · ${MESES[+m.k.slice(5,7)-1]}/${m.k.slice(0,4)} (${c.n} evento${c.n>1?'s':''})&#10;Receita: ${brl(c.receita)}&#10;Custo: ${brl(c.custo)}&#10;Lucro: ${brl(c.lucro)}">
-              <div style="height:${pxTopo+(pMax?16:0)}px;display:flex;flex-direction:column;justify-content:flex-end;padding:0 3px">${pos?`<div style="font-size:10px;color:#002620;text-align:center;font-weight:600;white-space:nowrap">${brlK(c.lucro)}</div><div style="height:${Math.min(alt,pxTopo)}px;background:${corCC(c.cc)};border-radius:4px 4px 0 0;flex-shrink:0"></div>`:''}</div>
+              <div style="height:${pxTopo+(pMax?16:0)}px;display:flex;flex-direction:column;justify-content:flex-end;padding:0 3px">${pos?`<div style="font-size:10px;color:#002620;text-align:center;font-weight:600;white-space:nowrap">${brlK(c.lucro)}</div><div style="height:${Math.min(alt,pxTopo)}px;background:#002620;border-radius:4px 4px 0 0;flex-shrink:0"></div>`:''}</div>
               <div style="border-top:2px solid #002620"></div>
-              <div style="height:${pxBaixo+(nMax?16:0)}px;display:flex;flex-direction:column;padding:0 3px">${!pos?`<div style="height:${Math.min(alt,pxBaixo)}px;background:${corCC(c.cc)};border-radius:0 0 4px 4px;flex-shrink:0;box-shadow:inset 0 -3px 0 #ef4444"></div><div style="font-size:10px;color:#ef4444;text-align:center;font-weight:600;white-space:nowrap">-${brlK(-c.lucro)}</div>`:''}</div></div>`; }).join('')}</div>
+              <div style="height:${pxBaixo+(nMax?16:0)}px;display:flex;flex-direction:column;padding:0 3px">${!pos?`<div style="height:${Math.min(alt,pxBaixo)}px;background:#ef4444;border-radius:0 0 4px 4px;flex-shrink:0"></div><div style="font-size:10px;color:#ef4444;text-align:center;font-weight:600;white-space:nowrap">-${brlK(-c.lucro)}</div>`:''}</div>
+              <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${h(c.cc)}</div></div>`; }).join('')}</div>
           <div style="text-align:center;margin-top:4px;border-top:1px solid var(--line);padding-top:3px"><div style="font-size:12px;font-weight:600">${mesRot(m.k)}</div>
             <div style="font-size:11px;white-space:nowrap" title="Total do mês (todos os centros de custo)">Total: <b style="color:${m.total>=0?'#002620':'#ef4444'}">${brl(m.total)}</b></div></div>
         </div>`).join('')}</div></div>${lucroMeses.length>4||lucroMeses.reduce((a,m)=>a+m.cols.length,0)>8?'<div class="dica-rola">↔ Deslize o gráfico para o lado para ver todos os meses</div>':''}`;
@@ -962,10 +960,10 @@ function telaDash(){
     <select data-lf="serie" title="Evento (todas as edições)" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px"><option value="">Todos os eventos</option>${[...new Set(db.eventos.map(serieDe))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(x=>{const n=db.eventos.filter(e=>serieDe(e)===x).length;return `<option value="${h(x)}" ${LF.serie===x?'selected':''}>${h(x)}${n>1?' ('+n+' edições)':''}</option>`;}).join('')}</select>
     ${LF.cc||LF.serie?'<button class="btn sm" data-act="lucroLimpar">✕ Limpar</button>':''}<div class="spacer"></div>
     ${DASH_VIS==='lucro'
-      ? `<div class="legend" style="margin-left:auto;align-items:center">${LUCRO_POR==='mes'?'':'<span><i class="dot" style="background:#002620"></i>Lucro</span><span><i class="dot" style="background:#ef4444"></i>Prejuízo</span>'}<span class="lucro-tots"><span>Total de recebimentos: <b style="color:#002620">${brl(recTotal)}</b></span><span>Total de pagamentos: <b style="color:#ef4444">${brl(pagTotal)}</b></span><span>Total do período: <b style="color:${lucroTotal>=0?'#002620':'#ef4444'}">${brl(lucroTotal)}</b></span></span></div></div>`
+      ? `<div class="legend" style="margin-left:auto;align-items:center"><span><i class="dot" style="background:#002620"></i>Lucro</span><span><i class="dot" style="background:#ef4444"></i>Prejuízo</span><span class="lucro-tots"><span>Total de recebimentos: <b style="color:#002620">${brl(recTotal)}</b></span><span>Total de pagamentos: <b style="color:#ef4444">${brl(pagTotal)}</b></span><span>Total do período: <b style="color:${lucroTotal>=0?'#002620':'#ef4444'}">${brl(lucroTotal)}</b></span></span></div></div>`
       : `<div class="legend"><span><i class="dot" style="background:var(--pago)"></i>Pago</span><span><i class="dot" style="background:var(--aprovado)"></i>A pagar</span><span><i class="dot" style="background:var(--aguardando)"></i>Aguardando aprovação</span></div></div>`}
     ${DASH_VIS==='lucro'
-      ? `${F.mes.length&&!LF.serie&&!LF.per?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 0">${MESES.map((m,i)=>{const mm=String(i+1).padStart(2,'0');return `<button class="btn sm ${F.mes.includes(mm)?'pri':''}" data-act="lucroMesSel" data-id="${mm}">${m}</button>`;}).join('')}</div>`:''}${LUCRO_POR==='mes'?graficoLucroMes:graficoLucro}<div class="meta">${LUCRO_POR==='mes'?'Cada mês mostra o total (todos os centros de custo) e uma coluna por centro de custo, somando o lucro dos eventos daquele mês. Valor em vermelho abaixo da linha é prejuízo. Clique em uma coluna para ver os eventos. ':''}Lucro = receitas do evento (recebidas e a receber) − custos (pedidos válidos). ${LF.serie?'Mostrando todas as edições deste evento, de todos os anos.':lucroPer()?'Período: entram os eventos com data entre a inicial e a final.':'Escolha o ano e o mês nos filtros de cima, ou clique em Período para escolher a data inicial e a final.'} Filtre por centro de custo ou por evento para comparar edições. Clique em um evento para ver as movimentações.</div>${LUCRO_POR==='mes'?'':linhaLucro}`
+      ? `${F.mes.length&&!LF.serie&&!LF.per?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 0">${MESES.map((m,i)=>{const mm=String(i+1).padStart(2,'0');return `<button class="btn sm ${F.mes.includes(mm)?'pri':''}" data-act="lucroMesSel" data-id="${mm}">${m}</button>`;}).join('')}</div>`:''}${LUCRO_POR==='mes'?graficoLucroMes:graficoLucro}<div class="meta">${LUCRO_POR==='mes'?'Cada mês mostra o total (todos os centros de custo) e uma coluna por centro de custo, somando o lucro dos eventos daquele mês. O nome do centro de custo fica embaixo de cada coluna. Clique em uma coluna para ver os eventos. ':''}Lucro = receitas do evento (recebidas e a receber) − custos (pedidos válidos). ${LF.serie?'Mostrando todas as edições deste evento, de todos os anos.':lucroPer()?'Período: entram os eventos com data entre a inicial e a final.':'Escolha o ano e o mês nos filtros de cima, ou clique em Período para escolher a data inicial e a final.'} Filtre por centro de custo ou por evento para comparar edições. Clique em um evento para ver as movimentações.</div>${LUCRO_POR==='mes'?'':linhaLucro}`
       : DASH_VIS==='evento'
       ? `<div class="chart">${porEv.map(x=>barra(x.pago+x.aprovado+x.aguardando, x, maxEv, 'pagosEvento', x.e.id, x.e.nome, false, x.e.nome+' ('+fmt(x.e.data)+')')).join('') || '<div class="empty" style="flex:1">Nenhum pagamento de evento neste período</div>'}</div>
     <div class="meta">Clique na barra de um evento para ver a relação dos pagamentos dele.</div>`
