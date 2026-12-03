@@ -2829,7 +2829,11 @@ document.addEventListener('click', e => {
   e.stopPropagation();
   acoes[t.dataset.act]?.(t.dataset.id, t.dataset.arg);
 });
-document.addEventListener('change', e => { if (e.target.id==='arqExtrato'){ [...e.target.files].forEach(importarArquivo); e.target.value=''; return; } if (e.target.id==='arqPessoas'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaPessoas(f); return; } if (e.target.id==='arqEventos'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaEventos(f); return; } if (e.target.id==='arqShows'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaShows(f); return; } if (e.target.id==='impShTodos'){ document.querySelectorAll('[data-impsh]').forEach(c=>c.checked=e.target.checked); return; } const k=e.target.dataset?.f; if(k){ F[k]=[...e.target.selectedOptions].map(o=>o.value).filter(Boolean); render(); } });
+document.addEventListener('change', e => { if (e.target.id==='arqExtrato'){ [...e.target.files].forEach(importarArquivo); e.target.value=''; return; } if (e.target.id==='arqPessoas'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaPessoas(f); return; } if (e.target.id==='arqEventos'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaEventos(f); return; } if (e.target.id==='arqShows'){ const f=e.target.files[0]; e.target.value=''; if (f) lerPlanilhaShows(f); return; } if (e.target.id==='impShTodos'){ document.querySelectorAll('[data-impsh]').forEach(c=>{ c.checked=e.target.checked; if (IMP_SH) IMP_SH.itens[+c.dataset.impsh].marcado=c.checked; }); return; }
+ if (e.target.dataset?.impsh!==undefined && IMP_SH){ IMP_SH.itens[+e.target.dataset.impsh].marcado = e.target.checked; return; }
+ if (e.target.dataset?.impshEv!==undefined && IMP_SH){ const it = IMP_SH.itens[+e.target.dataset.impshEv], f = document.getElementById('fImpShows');
+   if (f){ IMP_SH.origem = f.origem.value; IMP_SH.forma = f.forma.value; }
+   it.ev = db.eventos.find(x=>x.id===e.target.value) || null; it.parecido = !!it.ev; it.criaEv = !it.ev; avaliarShow(it); it.marcado = it.status==='ok'; conferirShows(); return; } const k=e.target.dataset?.f; if(k){ F[k]=[...e.target.selectedOptions].map(o=>o.value).filter(Boolean); render(); } });
 // Tela de exportação Zig: filtros e plano de contas por categoria
 document.addEventListener('change', e => {
   const ds = e.target.dataset || {};
@@ -3226,7 +3230,21 @@ function dataShow(bruto){
   const s = String(bruto??'').trim(), m = s.match(/^(\d{1,2})[\/.-](\d{1,2})$/);
   if (m){ const dd = m[1].padStart(2,'0'), mm = m[2].padStart(2,'0'); let y = +HOJE.slice(0,4);
     if ((new Date(HOJE+'T12:00:00') - new Date(`${y}-${mm}-${dd}T12:00:00`))/864e5 > 92) y++; return `${y}-${mm}-${dd}`; }
-  const d = parseData(bruto); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d)) && +d.slice(5,7)<=12 && +d.slice(8,10)<=31 ? d : '';
+  const d = parseData(bruto); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d)) && +d.slice(5,7)<=12 && +d.slice(8,10)<=31 && +d.slice(0,4)>=2000 && +d.slice(0,4)<=2100 ? d : '';
+}
+const motivoData = (bruto, nome) => { const y = (parseData(bruto).match(/^(\d+)-/)||[])[1]; return y && (+y<2000 || +y>2100) ? `${nome}: o ano ${y} parece errado, corrija para dd/mm/aaaa` : `${nome} inválida (use dd/mm/aaaa)`; };
+// eventos parecidos: mesma data (ou até 3 dias) e alguma palavra do nome em comum
+const palavrasEv = n => semAcento(n).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>=3 && !['show','shows','com','dos','das','the','bar','festa','evento'].includes(w));
+function eventosParecidos(nome, data){
+  const ws = palavrasEv(nome);
+  return db.eventos.map(e=>{ const dias = Math.round(diasEntre(e.data, data)), comuns = palavrasEv(e.nome).filter(w=>ws.some(x=>x===w || (x.length>=4 && w.length>=4 && (x.startsWith(w)||w.startsWith(x))))).length;
+      return {e, dias, comuns}; })
+    .filter(x=>x.dias<=3 && (x.comuns>0 || x.dias===0)).sort((a,b)=>b.comuns-a.comuns || a.dias-b.dias).slice(0,8);
+}
+function avaliarShow(it){
+  const s = it.s; it.status='ok'; it.motivo='';
+  const ja = it.ev && (db.recebimentos||[]).find(x=>x.eventoId===it.ev.id && x.status!=='cancelado' && Math.abs(x.valor-s.valor)<0.005);
+  if (ja) { it.status='ja'; it.motivo='já lançado ('+ja.id+')'; }
 }
 const ehDataShow = c => typeof c!=='number' && /^\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?$/.test(String(c).trim());
 const ehValorShow = c => typeof c==='number' ? c>0 : /^(R\$\s*)?-?\d{1,3}(\.\d{3})*(,\d{1,2})?$|^(R\$\s*)?\d+([.,]\d{1,2})?$/i.test(String(c).trim()) && (/R\$|,|\./.test(String(c)) || +String(c).trim() >= 100);
@@ -3260,22 +3278,22 @@ function montarShows(linhas, nomeArq){
     const b = hdr>=0 ? Object.fromEntries(Object.entries(col).map(([k,i])=>[k, r[i]??''])) : linhaSemCabecalho(r);
     const t = k => typeof b[k]==='number' ? b[k] : String(b[k]??'').trim();
     const data = dataShow(b.data), valor = Math.abs(parseValor(b.valor));
-    const s = {nome:String(t('nome')).replace(/\s+/g,' ').slice(0,120), data, valor: isNaN(valor)?0:Math.round(valor*100)/100,
+    const s = {nome:String(t('nome')).replace(/\s+/g,' ').slice(0,120), data, dataBruta: data ? '' : String(t('data')), valor: isNaN(valor)?0:Math.round(valor*100)/100,
       previsto: b.previsto!==undefined && t('previsto')!=='' ? dataShow(b.previsto) : data, recebidoEm: t('recebidoEm')!=='' ? dataShow(b.recebidoEm) : '',
       origem:String(t('origem')), forma:String(t('forma')), banco:String(t('banco')), descricao:String(t('descricao')), local:String(t('local')), centroCusto:String(t('centroCusto'))};
     const fp = FORMAS.find(f=>semAcento(f)===semAcento(s.forma)); if (fp) s.forma = fp;
     const it = {linha: hdr>=0 ? hdr+n+2 : n+1, s, status:'ok', motivo:'', ev:null, criaEv:false};
     const k = chaveEv(s.nome, s.data);
     if (!s.nome) { it.status='erro'; it.motivo='sem nome do evento'; }
-    else if (!s.data) { it.status='erro'; it.motivo='data do evento inválida (use dd/mm/aaaa)'; }
+    else if (!s.data) { it.status='erro'; it.motivo=motivoData(b.data, 'data do evento'); }
     else if (!s.valor) { it.status='erro'; it.motivo='sem valor'; }
-    else if (!s.previsto) { it.status='erro'; it.motivo='data prevista inválida'; }
+    else if (!s.previsto) { it.status='erro'; it.motivo=motivoData(b.previsto, 'data prevista'); }
     else if (t('recebidoEm')!=='' && !s.recebidoEm) { it.status='erro'; it.motivo='data de "recebido em" inválida'; }
-    else { it.ev = evApp[k] || null; it.criaEv = !it.ev;
-      const ja = it.ev && (db.recebimentos||[]).find(x=>x.eventoId===it.ev.id && x.status!=='cancelado' && Math.abs(x.valor-s.valor)<0.005);
-      if (ja) { it.status='ja'; it.motivo='já lançado ('+ja.id+')'; }
-      else if (vistos[k+'|'+s.valor]) { it.status='ja'; it.motivo='repetido na lista (linha '+vistos[k+'|'+s.valor]+')'; }
-      else vistos[k+'|'+s.valor] = it.linha; }
+    else { it.ev = evApp[k] || null; it.opcoes = it.ev ? [] : eventosParecidos(s.nome, s.data);
+      if (!it.ev && it.opcoes.length && it.opcoes[0].comuns>0){ it.ev = it.opcoes[0].e; it.parecido = true; }
+      it.criaEv = !it.ev; avaliarShow(it);
+      if (it.status==='ok'){ if (vistos[k+'|'+s.valor]) { it.status='ja'; it.motivo='repetido na lista (linha '+vistos[k+'|'+s.valor]+')'; } else vistos[k+'|'+s.valor] = it.linha; } }
+    it.marcado = it.status==='ok';
     itens.push(it);
   });
   if (!itens.length) return toast(hdr>=0 ? 'A lista não tem nenhum show abaixo do cabeçalho.' : 'Não encontrei nenhum show na lista.');
@@ -3293,24 +3311,26 @@ function conferirShows(){
   const {itens:it, nome, semCab} = IMP_SH, ok = it.filter(i=>i.status==='ok'), ja = it.filter(i=>i.status==='ja'), er = it.filter(i=>i.status==='erro');
   const novosEv = new Set(ok.filter(i=>i.criaEv).map(i=>semAcento(i.s.nome)+'|'+i.s.data)).size;
   const orgs = [...new Set(['Cachê', ...origens()])];
-  const tag = i => i.status==='ok' ? (i.criaEv ? '<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">cria o evento</small>' : '<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">evento já cadastrado</small>')
+  const escolha = (i,n) => { if (i.status==='erro' || (!i.opcoes?.length && !i.parecido && !i.criaEv)) return '';
+    if (!i.opcoes?.length) return '';
+    return `<br><select data-impsh-ev="${n}" style="margin-top:4px;width:240px;max-width:240px;font-size:12px;padding:3px 6px" title="Escolha a qual evento este recebimento pertence"><option value="">＋ Criar evento novo</option>${i.opcoes.map(o=>`<option value="${o.e.id}" ${i.ev?.id===o.e.id?'selected':''}>${h(o.e.nome)} · ${fmt(o.e.data)}</option>`).join('')}</select>`; };
+  const tag = i => i.status==='ok' ? (i.criaEv ? '<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">cria o evento</small>' : i.parecido ? `<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">vai para o evento ${h(i.ev.nome)}</small>` : '<span class="tag" style="background:var(--pago)">Novo</span><br><small style="color:var(--muted)">evento já cadastrado</small>')
     : i.status==='ja' ? `<span class="tag" style="background:var(--cancelado)">Fica de fora</span><br><small style="color:var(--muted)">${h(i.motivo)}</small>` : `<span class="tag" style="background:var(--recusado)">Erro</span><br><small style="color:#b91c1c">${h(i.motivo)}</small>`;
   const tot = ok.reduce((a,i)=>a+i.s.valor,0);
   modal(`<h3>📊 ${h(nome)}: confira antes de lançar</h3>
   <p class="meta" style="margin:-6px 0 12px"><b>${ok.length}</b> ${ok.length===1?'show novo':'shows novos'} (${brl(tot)})${novosEv?` · <b>${novosEv}</b> ${novosEv===1?'evento será criado':'eventos serão criados'} em Eventos`:''}${ja.length?` · <b>${ja.length}</b> já ${ja.length===1?'lançado':'lançados'} (não serão duplicados)`:''}${er.length?` · <b style="color:#b91c1c">${er.length}</b> com erro (corrija e importe de novo)`:''}</p>
   ${semCab?'<div class="note" style="margin:0 0 12px">A lista veio sem cabeçalho, então eu separei sozinha a data, o valor e o nome de cada linha. Confira se ficou certo antes de lançar.</div>':''}
   <form class="form" id="fImpShows" style="margin:0 0 12px">
-    <label>Origem <span class="meta">(para as linhas sem origem)</span><select name="origem">${orgs.map(o=>`<option ${o==='Cachê'?'selected':''}>${h(o)}</option>`).join('')}</select></label>
-    <label>Forma <span class="meta">(para as linhas sem forma)</span><select name="forma">${FORMAS.map(f=>`<option ${f==='Transferência'?'selected':''}>${f}</option>`).join('')}</select></label></form>
-  <div style="max-height:46vh;overflow:auto"><table><thead><tr><th class="sel-col" title="Desmarque o que não quer lançar"><input type="checkbox" id="impShTodos" checked></th><th>Linha</th><th>Evento</th><th>Data do evento</th><th class="right">Valor</th><th>Previsto</th><th>Recebido em</th><th>Origem</th><th>Forma</th><th>Descrição</th><th style="min-width:160px">Situação</th></tr></thead><tbody>
-  ${it.map((i,n)=>`<tr style="${i.status==='ok'?'':'opacity:.75'}"><td class="sel-col">${i.status==='ok'?`<input type="checkbox" data-impsh="${n}" checked>`:''}</td><td>${i.linha}</td><td><b>${h(i.s.nome||'—')}</b>${i.s.local?`<br><span class="meta">${h(i.s.local)}</span>`:''}</td><td>${i.s.data?fmt(i.s.data):'—'}</td><td class="right">${i.s.valor?brl(i.s.valor):'—'}</td><td>${i.s.previsto?fmt(i.s.previsto):'—'}</td><td>${i.s.recebidoEm?fmt(i.s.recebidoEm):'<span class="meta">a receber</span>'}</td><td>${i.s.origem?h(i.s.origem):'<span class="meta">padrão</span>'}</td><td>${i.s.forma?h(i.s.forma):'<span class="meta">padrão</span>'}</td><td style="white-space:normal;min-width:140px">${h(i.s.descricao||'—')}</td><td style="white-space:normal">${tag(i)}</td></tr>`).join('')}
+    <label>Origem <span class="meta">(para as linhas sem origem)</span><select name="origem">${orgs.map(o=>`<option ${o===(IMP_SH.origem||'Cachê')?'selected':''}>${h(o)}</option>`).join('')}</select></label>
+    <label>Forma <span class="meta">(para as linhas sem forma)</span><select name="forma">${FORMAS.map(f=>`<option ${f===(IMP_SH.forma||'Transferência')?'selected':''}>${f}</option>`).join('')}</select></label></form>
+  <div style="max-height:46vh;overflow:auto"><table><thead><tr><th class="sel-col" title="Desmarque o que não quer lançar"><input type="checkbox" id="impShTodos" ${ok.every(i=>i.marcado)?'checked':''}></th><th>Linha</th><th>Evento</th><th>Data do evento</th><th class="right">Valor</th><th>Previsto</th><th>Recebido em</th><th>Origem</th><th>Forma</th><th>Descrição</th><th style="min-width:160px">Situação</th></tr></thead><tbody>
+  ${it.map((i,n)=>`<tr style="${i.status==='ok'?'':'opacity:.75'}"><td class="sel-col">${i.status==='ok'?`<input type="checkbox" data-impsh="${n}" ${i.marcado?'checked':''}>`:''}</td><td>${i.linha}</td><td><b>${h(i.s.nome||'—')}</b>${i.s.local?`<br><span class="meta">${h(i.s.local)}</span>`:''}${escolha(i,n)}</td><td>${i.s.data?fmt(i.s.data):i.s.dataBruta?`<span style="color:#b91c1c">${h(i.s.dataBruta)}</span>`:'—'}</td><td class="right">${i.s.valor?brl(i.s.valor):'—'}</td><td>${i.s.previsto?fmt(i.s.previsto):'—'}</td><td>${i.s.recebidoEm?fmt(i.s.recebidoEm):'<span class="meta">a receber</span>'}</td><td>${i.s.origem?h(i.s.origem):'<span class="meta">padrão</span>'}</td><td>${i.s.forma?h(i.s.forma):'<span class="meta">padrão</span>'}</td><td style="white-space:normal;min-width:120px">${h(i.s.descricao||'—')}</td><td style="white-space:normal;min-width:180px">${tag(i)}</td></tr>`).join('')}
   </tbody></table></div>
-  <div class="actions"><button class="btn" data-act="importarShows">Voltar</button><button class="btn pri" id="btnImpShows" data-act="confirmarImpShows" ${ok.length?'':'disabled'}>Lançar ${ok.length} ${ok.length===1?'show':'shows'}</button></div>`, 1100);
+  <div class="actions"><button class="btn" data-act="importarShows">Voltar</button><button class="btn pri" id="btnImpShows" data-act="confirmarImpShows" ${ok.length?'':'disabled'}>Lançar ${ok.length} ${ok.length===1?'show':'shows'}</button></div>`, 1280);
 }
 function confirmarImpShows(){
   if (!IMP_SH || !isAdmin()) return; const d = lerForm('fImpShows'); if (!d) return;
-  const marcados = new Set([...document.querySelectorAll('[data-impsh]')].filter(c=>c.checked).map(c=>+c.dataset.impsh));
-  const ok = IMP_SH.itens.filter((i,n)=>i.status==='ok' && marcados.has(n)); if (!ok.length) return toast('Marque pelo menos um show.');
+  const ok = IMP_SH.itens.filter(i=>i.status==='ok' && i.marcado); if (!ok.length) return toast('Marque pelo menos um show.');
   const criados = {}; let nEv = 0;
   db.recSeq = (db.recSeq || db.recebimentos.length+1);
   ok.forEach(i => { const s = i.s; let ev = i.ev;
@@ -3463,7 +3483,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.22';
+const APP_VERSAO = '9.24';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
