@@ -152,7 +152,8 @@ label.cb{position:relative}
         if (!r.ok) throw new Error((j && (j.message || j.msg || j.error)) || ('Erro ' + r.status)); return j; }); });
   }
   function fmt(d){ return d ? d.split('-').reverse().join('/') : ''; }
-  function hoje(){ var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+  function isoLocal(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }   // data no fuso de quem usa
+  function hoje(){ return isoLocal(new Date()); }
   // resumo curto do CPF/CNPJ (o app manda só isso, nunca o número): serve para achar cadastro repetido
   function docResumo(d){ d = String(d || '').replace(/\D/g, ''); if (!d) return ''; var h = 0x811c9dc5; for (var k = 0; k < d.length; k++){ h ^= d.charCodeAt(k); h = Math.imul(h, 16777619) >>> 0; } return ('00000' + (h >>> 8).toString(16)).slice(-6); }
   function favPorDoc(d){ var r = docResumo(d); return r ? ((F.opcoes && F.opcoes.favorecidos) || []).filter(function(f){ return f.dh === r; })[0] : null; }
@@ -590,7 +591,7 @@ label.cb{position:relative}
   // deixa o que foi falado no formato que o leitor de mensagens entende: "10 de dezembro" vira 10/12, "2 mil e 500" vira 2500
   function falaParaTexto(t){
     var h = hoje(), dd = function(d){ return d.slice(8,10) + '/' + d.slice(5,7) + '/' + d.slice(0,4); };
-    var mais = function(n){ var d = new Date(h + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); };
+    var mais = function(n){ var d = new Date(h + 'T12:00:00'); d.setDate(d.getDate() + n); return isoLocal(d); };
     return String(t).split('\n').map(function(l){
       return l
         .replace(/\b(?:dia\s+)?(\d{1,2}|primeiro)º?\s+de\s+(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+(?:de\s+)?(\d{4}))?/gi, function(_, d, m, a){
