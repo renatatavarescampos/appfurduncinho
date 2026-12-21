@@ -194,7 +194,8 @@ const PERFIS = {admin:'Admin master',dono:'Sócio',produtor:'Produtor'};
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const FORMAS = ['PIX','Transferência','Boleto','Dinheiro'];
 const KEY = 'demo-pagamentos-eventos-v5';
-const HOJE = new Date().toISOString().slice(0,10);
+const isoLocal = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');   // data no fuso de quem usa (toISOString é UTC e depois das 21h no Brasil já vira o dia seguinte)
+let HOJE = isoLocal(new Date());
 
 let db, me = null, view = 'kanban';
 // ================= PLATAFORMA ZIG =================
@@ -221,7 +222,7 @@ const brl = v => (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}
 const brlK = v => v>=1000 ? 'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil' : brl(v);
 const fmt = d => { if(!d) return ''; const [dt,tm]=d.split('T'); const s=dt.split('-').reverse().join('/'); return tm ? s+' '+tm.slice(0,5) : s; };
 const agora = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
-const addDias = (s,n) => { const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+const addDias = (s,n) => { const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n); return isoLocal(d); };
 const uid = p => p + Math.random().toString(36).slice(2,8);
 const user = id => db.users.find(u=>u.id===id) || {nome:'—'};
 const evento = id => db.eventos.find(e=>e.id===id) || {nome:'—'};
@@ -1521,7 +1522,10 @@ function mostrarAvisoVersao(){
     <button class="aviso-x" data-act="adiarVersao" title="Lembrar mais tarde">×</button>`;
   document.body.appendChild(d);
 }
-setInterval(checarVersao, 60000);                          // confere a cada 1 minuto
+setInterval(checarVersao, 60000);
+// vira o dia com o app aberto: atualiza o "hoje" (Vence hoje, Atrasado etc.) sem precisar recarregar
+setInterval(()=>{ const h = isoLocal(new Date()); if (h === HOJE) return; HOJE = h;
+  const ae = document.activeElement; if (!document.getElementById('ov') && !(ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) render(); }, 60000);                          // confere a cada 1 minuto
 window.addEventListener('focus', checarVersao);            // e sempre que a pessoa volta para a aba
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checarVersao(); });
 
