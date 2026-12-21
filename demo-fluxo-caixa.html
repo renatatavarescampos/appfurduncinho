@@ -1036,9 +1036,11 @@ function pagosEvento(id){
   const st = s => todos.filter(p=>p.status===s).reduce((a,p)=>a+p.valor,0) + rat.filter(r=>r.p.status===s).reduce((a,r)=>a+r.valor,0);
   const sit = [['pago','Pago',st('pago')],['aprovado','A pagar',st('aprovado')],['aguardando','Aguardando',st('aguardando')]];
   const totSit = Math.max(1, sit.reduce((a,x)=>a+x[2],0));
-  const porCat = {}; lista.forEach(p=>{ porCat[p.categoria]=(porCat[p.categoria]||0)+p.valor; });
-  rat.filter(r=>r.p.status==='pago').forEach(r=>{ porCat[r.p.categoria]=(porCat[r.p.categoria]||0)+r.valor; });
-  const cats = Object.entries(porCat).sort((a,b)=>b[1]-a[1]), mxCat = Math.max(1,...cats.map(c=>c[1]));
+  // saídas por categoria: total de todas as saídas válidas (pagas ou não), com a parte já paga
+  const porCat = {}, soma = (c, v, pago) => { const x = porCat[c] = porCat[c] || [0,0]; x[0]+=v; if(pago) x[1]+=v; };
+  todos.forEach(p=>soma(p.categoria, p.valor, p.status==='pago'));
+  rat.forEach(r=>soma(r.p.categoria, r.valor, r.p.status==='pago'));
+  const cats = Object.entries(porCat).sort((a,b)=>b[1][0]-a[1][0]), mxCat = Math.max(1,...cats.map(c=>c[1][0]));
   const grafico = todos.length || rat.length ? `<div class="panel" style="margin-bottom:12px">
     ${(()=>{ // valor recebido × valor pago do evento
       const recs = (db.recebimentos||[]).filter(r=>r.eventoId===id && r.status!=='cancelado');
@@ -1050,7 +1052,7 @@ function pagosEvento(id){
       return linhas.map(([n,v,cor,obs])=>`<div class="hbar"><div class="name"><b>${n}</b></div><div class="track" style="height:18px"><div class="fill" style="width:${v/mx*100}%;background:${cor};height:100%"></div></div><div class="right"><b>${brl(v)}</b>${obs?`<br><span class="meta" style="font-size:11px">${obs}</span>`:''}</div></div>`).join('')
         + `<div class="legend" style="margin:6px 0 12px">${isProd()?'':`<span>Resultado (recebido − pago): <b style="color:${res>=0?'#002620':'#ef4444'}">${brl(res)}</b></span>`}${e.orcamento?`<span>Orçamento: <b>${brl(e.orcamento)}</b> (${((todos.reduce((a,p)=>a+p.valor,0)+rat.reduce((a,r)=>a+r.valor,0))/e.orcamento*100).toFixed(0)}% usado)</span>`:''}</div>`;
     })()}
-    ${cats.length?`<b style="font-size:13px">Pago por categoria</b>${cats.map(([c,v])=>`<div class="hbar"><div class="name" title="${h(c)}">${h(c)}</div><div class="track"><div class="fill" style="width:${v/mxCat*100}%;background:#ef444480"></div></div><div class="right">${brl(v)}</div></div>`).join('')}`:''}
+    ${cats.length?`<b style="font-size:13px">Saídas por categoria</b> <span class="meta" style="font-size:11px">(pagas e a pagar · parte escura = já pago)</span>${cats.map(([c,[v,pg]])=>`<div class="hbar"><div class="name" title="${h(c)}">${h(c)}</div><div class="track" style="display:flex"><div style="width:${pg/mxCat*100}%;background:#ef4444;height:100%"></div><div style="width:${(v-pg)/mxCat*100}%;background:#ef444455;height:100%"></div></div><div class="right">${brl(v)}${pg<v?`<br><span class="meta" style="font-size:11px">${pg?brl(pg)+' pago':'nada pago'}</span>`:''}</div></div>`).join('')}`:''}
   </div>` : '';
   // todas as movimentações do evento: saídas (pedidos válidos) e entradas (recebimentos)
   const recsEv = isProd() ? [] : (db.recebimentos||[]).filter(r=>r.eventoId===id && r.status!=='cancelado');
@@ -3606,7 +3608,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.27';
+const APP_VERSAO = '9.28';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
