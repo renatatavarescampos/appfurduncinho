@@ -344,8 +344,9 @@ let autoOk = null;
 
 // ================= UTILITÁRIOS =================
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const brl = v => (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const brlK = v => v>=1000 ? 'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil' : brl(v);
+const FMT_BRL = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}), FMT_MIL = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});   // criados uma vez só: criar um formatador por valor deixava as telas lentas
+const brl = v => FMT_BRL.format(v||0);
+const brlK = v => v>=1000 ? 'R$ '+FMT_MIL.format(v/1000)+' mil' : brl(v);
 const fmt = d => { if(!d) return ''; const [dt,tm]=d.split('T'); const s=dt.split('-').reverse().join('/'); return tm ? s+' '+tm.slice(0,5) : s; };
 const agora = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
 const addDias = (s,n) => { const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
@@ -443,7 +444,7 @@ window.addEventListener('nuvem-dados', ()=>{
   if (!document.getElementById('ov')) render();
   toast('🔄 Dados atualizados com o que foi salvo em outra aba');
 });
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){} if (typeof atualizarOpcoesForm==='function') atualizarOpcoesForm(); }
+function save(){ _idxDup = null; try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){} if (typeof atualizarOpcoesForm==='function') atualizarOpcoesForm(); }
 
 // ================= PERMISSÕES =================
 // Estas regras serão aplicadas também no banco de dados na versão real.
@@ -485,6 +486,7 @@ function filtrar(lista, {status=true, periodo=true}={}){
 
 // ================= TELAS =================
 function render(){
+  _idxDup = null;
   const app = document.getElementById('app');
   if (cadastroPor){ app.innerHTML = demoBar() + telaAutocadastro(); turbinarSelects(app); return; }
   // com login real: a pessoa do cliente entra direto no perfil cadastrado com o e-mail dela
@@ -553,7 +555,19 @@ function filtrosHTML({periodo=true,status=true,categoria=true}={}){
 // Possível duplicidade: outro pedido válido com o mesmo favorecido, o mesmo valor e o mesmo evento
 // pedidos que a gestora já conferiu e marcou como "Não é duplicado" saem do aviso
 const dupConferido = (p,q) => (p.dupOk||[]).includes(q.id) || (q.dupOk||[]).includes(p.id);
-const duplicados = p => db.pedidos.filter(q => q.id!==p.id && !dupConferido(p,q) && q.pessoaId===p.pessoaId && (q.eventoId||'')===(p.eventoId||'') && Math.round(q.valor*100)===Math.round(p.valor*100) && !['recusado','cancelado'].includes(q.status));
+// índice dos pedidos válidos por favorecido + evento + valor, para não comparar cada pedido com todos os outros.
+// Vale só durante o desenho da tela: é refeito a cada render(), a cada save() e ao fim de cada ação.
+let _idxDup = null;
+const chaveDup = p => p.pessoaId + '|' + (p.eventoId||'') + '|' + Math.round(p.valor*100);
+function indiceDup(){
+  if (!_idxDup){
+    _idxDup = new Map();
+    db.pedidos.forEach(q => { if (['recusado','cancelado'].includes(q.status)) return; const k = chaveDup(q), l = _idxDup.get(k); if (l) l.push(q); else _idxDup.set(k, [q]); });
+    queueMicrotask(() => { _idxDup = null; });
+  }
+  return _idxDup;
+}
+const duplicados = p => (indiceDup().get(chaveDup(p)) || []).filter(q => q.id!==p.id && !dupConferido(p,q));
 // marca na lista: qualquer pedido válido (aguardando, aprovado ou pago) que tenha outro igual
 const marcaDup = p => !['recusado','cancelado'].includes(p.status) && duplicados(p).length>0;
 const podeConferirDup = () => isAdmin() || isDono();
@@ -1446,21 +1460,31 @@ function multiCombo(sel){
 // ================= FILTRO POR COLUNA NAS TABELAS =================
 // Em toda tabela com a classe "filtravel" aparece, embaixo dos títulos, um campo por coluna.
 // É só digitar: o sistema sugere os nomes daquela coluna e esconde as linhas que não combinam.
-const CFS = {};
+const CFS = {}, ORDEM_PT = new Intl.Collator('pt-BR',{numeric:true});
 const VAZIO = '\u2205vazio';   // valor do filtro de coluna para células em branco   // lembra o que foi digitado em cada tabela, mesmo quando a tela é redesenhada
+// 1ª linha do texto de uma célula. Lê direto do conteúdo, sem innerText, que obriga o navegador a recalcular a tela a cada célula
+function primeiraLinha(c){
+  let t = '', fim = false;
+  const ler = no => { for (const f of no.childNodes){ if (fim) return;
+    if (f.nodeType === 3) t += f.data;
+    else if (f.nodeType === 1){ const bloco = /^(BR|DIV|P)$/.test(f.tagName);
+      if (bloco && t.trim()){ fim = true; return; }
+      ler(f); if (bloco && t.trim()) fim = true; } } };
+  ler(c); return t.replace(/[ \t\r\n]+/g,' ').trim();
+}
 function filtrosDeColuna(root){
   root.querySelectorAll('table.filtravel:not([data-cf])').forEach(tb => {
     tb.dataset.cf = '1';
     const key = tb.dataset.key, st = CFS[key] || (CFS[key] = {});
     const linhas = () => [...tb.tBodies[0].rows].filter(r => !r.querySelector('.empty'));
     // valor "principal" da célula (data-v quando existir, senão a 1ª linha do texto)
-    const valor = (r, i) => { const c = r.cells[i]; const v = c ? (c.dataset.v ?? (c.innerText||'').split('\n')[0].trim()) : ''; return /^[—–-]?$/.test(v) ? VAZIO : v; };
+    const valor = (r, i) => { const c = r.cells[i]; const v = c ? (c.dataset.v ?? primeiraLinha(c)) : ''; return /^[—–-]?$/.test(v) ? VAZIO : v; };
     const linha = document.createElement('tr'); linha.className = 'cf-row';
     [...tb.tHead.rows[0].cells].forEach((th, i) => {
       const c = document.createElement('th');
       const titulo = th.textContent.trim();
       if (titulo){
-        const todos = linhas().map(r => valor(r,i)), valores = [...new Set(todos.filter(v=>v!==VAZIO))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+        const todos = linhas().map(r => valor(r,i)), valores = [...new Set(todos.filter(v=>v!==VAZIO))].sort(ORDEM_PT.compare);
         if (todos.includes(VAZIO)) valores.unshift(VAZIO);
         c.innerHTML = `<select multiple data-col="${i}" data-live="1" data-ph="🔍 ${h(titulo)}">${valores.map(v=>`<option value="${h(v)}" ${(st[i]||[]).includes(v)?'selected':''}>${v===VAZIO?'(vazio)':h(v)}</option>`).join('')}</select>`;
       }
@@ -3608,7 +3632,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.28';
+const APP_VERSAO = '9.29';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
