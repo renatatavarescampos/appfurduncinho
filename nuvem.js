@@ -94,6 +94,10 @@
      salvou depois disso; se salvou, junta as duas versões (o que cada uma acrescentou,
      alterou ou excluiu) em vez de apagar o trabalho da outra. */
   var base = {}, versao = {}, fila = {};
+  // o app grava a hora como "...120Z" e o banco devolve "...12+00:00": sem igualar o formato, cada
+  // gravação parecia ser de outra aba e o app baixava todos os dados de novo sem precisar
+  function hora(t){ return String(t || '').replace(/(Z|\+00(:?00)?)$/, '').replace(' ', 'T').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); }
+  function mesmaVersao(a, b){ return !!a && !!b && hora(a) === hora(b); }
   var APPK = /demo-pagamentos-eventos-v\d+$/;
   function igual(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
   function ehObj(x){ return x !== null && typeof x === 'object' && !Array.isArray(x); }
@@ -148,7 +152,7 @@
   function conciliar(chave, v){
     if (!APPK.test(chave) || v == null) return Promise.resolve(v);
     return lerRemoto(chave, 'atualizado_em').then(function(m){
-      if (!m || (versao[chave] && m.atualizado_em === versao[chave])) return v;
+      if (!m || mesmaVersao(m.atualizado_em, versao[chave])) return v;
       return lerRemoto(chave, 'valor,atualizado_em').then(function(row){
         if (!row || row.valor === base[chave] || row.valor === v) return v;
         var B, L, R; try{ B = base[chave] != null ? JSON.parse(base[chave]) : undefined; L = JSON.parse(v); R = JSON.parse(row.valor); }catch(e){ return v; }
@@ -192,7 +196,7 @@
     buscando = true;
     Promise.all(ks.map(function(k){
       return lerRemoto(k, 'atualizado_em').then(function(m){
-        if (!m || m.atualizado_em === versao[k]) return;
+        if (!m || mesmaVersao(m.atualizado_em, versao[k])) return;
         return lerRemoto(k, 'valor,atualizado_em').then(function(row){
           if (!row || pendentes[k] || fila_ocupada(k)) return;
           if (row.valor === base[k]){ versao[k] = row.atualizado_em; return; }
