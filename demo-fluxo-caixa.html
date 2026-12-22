@@ -1043,6 +1043,8 @@ function lucroGrupo(id){
 // quadro Saídas por categoria: abre/fecha e lembra a escolha
 const saiCatAberto = () => { try{ return localStorage.getItem('saidasCatAberto')!=='0'; }catch(e){ return true; } };
 document.addEventListener('toggle', e=>{ if(e.target.matches && e.target.matches('details[data-saicat]')) try{ localStorage.setItem('saidasCatAberto', e.target.open?'1':'0'); }catch(err){} }, true);
+const entCatAberto = () => { try{ return localStorage.getItem('entradasCatAberto')!=='0'; }catch(e){ return true; } };
+document.addEventListener('toggle', e=>{ if(e.target.matches && e.target.matches('details[data-entcat]')) try{ localStorage.setItem('entradasCatAberto', e.target.open?'1':'0'); }catch(err){} }, true);
 function pagosEvento(id){
   const e = evento(id);
   const lista = visiveis().filter(p=>p.eventoId===id && p.status==='pago').sort((a,b)=>pessoa(a.pessoaId).nome.localeCompare(pessoa(b.pessoaId).nome));
@@ -1058,6 +1060,9 @@ function pagosEvento(id){
   todos.forEach(p=>soma(p.categoria, p.valor, p.status==='pago'));
   rat.forEach(r=>soma(r.p.categoria, r.valor, r.p.status==='pago'));
   const cats = Object.entries(porCat).sort((a,b)=>b[1][0]-a[1][0]), mxCat = Math.max(1,...cats.map(c=>c[1][0]));
+  // entradas por categoria (origem do recebimento): total recebido e a receber, com a parte já recebida
+  const porOrig = {}; if(!isProd()) (db.recebimentos||[]).filter(r=>r.eventoId===id && r.status!=='cancelado').forEach(r=>{ const k=r.origem||'Sem origem', x=porOrig[k]=porOrig[k]||[0,0]; x[0]+=r.valor; if(r.recebidoEm) x[1]+=r.valor; });
+  const origs = Object.entries(porOrig).sort((a,b)=>b[1][0]-a[1][0]), mxOrig = Math.max(1,...origs.map(c=>c[1][0]));
   const grafico = todos.length || rat.length ? `<div class="panel" style="margin-bottom:12px">
     ${(()=>{ // valor recebido × valor pago do evento
       const recs = (db.recebimentos||[]).filter(r=>r.eventoId===id && r.status!=='cancelado');
@@ -1069,6 +1074,7 @@ function pagosEvento(id){
       return linhas.map(([n,v,cor,obs])=>`<div class="hbar"><div class="name"><b>${n}</b></div><div class="track" style="height:18px"><div class="fill" style="width:${v/mx*100}%;background:${cor};height:100%"></div></div><div class="right"><b>${brl(v)}</b>${obs?`<br><span class="meta" style="font-size:11px">${obs}</span>`:''}</div></div>`).join('')
         + `<div class="legend" style="margin:6px 0 12px">${isProd()?'':`<span>Resultado (recebido − pago): <b style="color:${res>=0?'#002620':'#ef4444'}">${brl(res)}</b></span>`}${e.orcamento?`<span>Orçamento: <b>${brl(e.orcamento)}</b> (${((todos.reduce((a,p)=>a+p.valor,0)+rat.reduce((a,r)=>a+r.valor,0))/e.orcamento*100).toFixed(0)}% usado)</span>`:''}</div>`;
     })()}
+    ${origs.length?`<details data-entcat ${entCatAberto()?'open':''} style="margin-bottom:8px"><summary style="cursor:pointer"><b style="font-size:13px">Entradas por categoria</b> <span class="meta" style="font-size:11px">(recebidas e a receber · parte escura = já recebido)</span></summary>${origs.map(([c,[v,rc]])=>`<div class="hbar" title="${h(c)}: ${brl(v)} · ${rc?brl(rc)+' recebido':'nada recebido'}"><div class="name">${h(c)}</div><div class="track" style="display:flex"><div style="width:${rc/mxOrig*100}%;background:#002620;height:100%"></div><div style="width:${(v-rc)/mxOrig*100}%;background:#00262040;height:100%"></div></div><div class="right">${brl(v)}</div></div>`).join('')}</details>`:''}
     ${cats.length?`<details data-saicat ${saiCatAberto()?'open':''}><summary style="cursor:pointer"><b style="font-size:13px">Saídas por categoria</b> <span class="meta" style="font-size:11px">(pagas e a pagar · parte escura = já pago)</span></summary>${cats.map(([c,[v,pg]])=>`<div class="hbar" title="${h(c)}: ${brl(v)} · ${pg?brl(pg)+' pago':'nada pago'}"><div class="name">${h(c)}</div><div class="track" style="display:flex"><div style="width:${pg/mxCat*100}%;background:#ef4444;height:100%"></div><div style="width:${(v-pg)/mxCat*100}%;background:#ef444455;height:100%"></div></div><div class="right">${brl(v)}</div></div>`).join('')}</details>`:''}
   </div>` : '';
   // todas as movimentações do evento: saídas (pedidos válidos) e entradas (recebimentos)
@@ -3635,7 +3641,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.32';
+const APP_VERSAO = '9.33';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
