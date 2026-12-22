@@ -1084,8 +1084,8 @@ function pagosEvento(id){
   const totEnt = movs.filter(m=>m.tipo==='entrada').reduce((a,m)=>a+m.valor,0), totSai = movs.filter(m=>m.tipo==='saida').reduce((a,m)=>a+m.valor,0);
   const tabMov = `<table class="filtravel" data-key="movEvento" style="font-size:13px"><thead><tr><th>Data</th><th>Tipo</th><th>Nº</th><th>Favorecido / Origem</th><th>Categoria / Descrição</th><th>Centro de custo</th><th>Situação</th><th>Banco</th><th class="right">Valor</th></tr></thead>
   <tbody>${movs.map(m=>{ const ent=m.tipo==='entrada', x=m.ref; return `<tr class="click" data-act="${ent?'formReceb':'ver'}" data-id="${x.id}" data-valor="${ent?m.valor:-m.valor}">
-    <td data-v="${fmt(m.data)}">${fmt(m.data)}</td><td data-v="${ent?'Recebimento':'Pagamento'}"><span class="tag" style="background:${ent?'#002620':'#ef4444'}">${ent?'⬆ Recebimento':'⬇ Pagamento'}</span></td><td>${x.id}${m.rateio?'<br><span class="tag" style="background:#6b7570" title="Despesa do centro de custo dividida entre os eventos do mês">rateio</span>':''}</td>
-    <td>${h(m.quem)}</td><td style="white-space:normal;min-width:150px">${h(m.oque)}</td><td>${h(ent?(e.centroCusto||'—'):(ccDe(x)||'—'))}</td>
+    <td data-v="${fmt(m.data)}">${fmt(m.data)}</td><td data-v="${ent?'Recebimento':'Pagamento'}"><span class="tag" style="background:${ent?'#002620':'#ef4444'}">${ent?'⬆ Recebimento':'⬇ Pagamento'}</span></td><td style="white-space:nowrap">${x.id}${m.rateio?' <span class="tag" style="background:#6b7570" title="Despesa do centro de custo dividida entre os eventos do mês">rateio</span>':''}</td>
+    <td>${h(m.quem)}</td><td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px" title="${h(m.oque)}">${h(m.oque)}</td><td>${h(ent?(e.centroCusto||'—'):(ccDe(x)||'—'))}</td>
     <td data-v="${m.sit}"><span class="tag" style="background:${m.cor}">${m.sit}</span></td><td data-v="${h(m.banco||'—')}">${m.banco?h(m.banco):'<span class="meta">—</span>'}</td>
     <td class="right" style="color:${ent?'#002620':'#ef4444'};white-space:nowrap"><b>${ent?'+ ':'− '}${brl(m.valor)}</b></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">Nenhuma movimentação neste evento</td></tr>'}</tbody>
   <tfoot><tr><td colspan="8"><b data-cnt="movimentação(ões)">${movs.length} movimentação(ões)</b> · entradas <b style="color:#002620">${brl(totEnt)}</b> · saídas <b style="color:#ef4444">${brl(totSai)}</b> · ${isProd()?'total':'saldo'}:</td><td class="right"><b data-tot>${brl(totEnt-totSai)}</b></td></tr></tfoot></table>`;
@@ -3635,7 +3635,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.31';
+const APP_VERSAO = '9.32';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
