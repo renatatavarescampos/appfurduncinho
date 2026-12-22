@@ -1040,6 +1040,9 @@ function lucroGrupo(id){
   <tfoot><tr><td colspan="2"><b>${evs.length} evento(s)</b></td><td class="right"><b>${brl(sm('receita'))}</b></td><td class="right"><b>${brl(sm('custo'))}</b></td><td class="right"><b style="color:${cor(sm('lucro'))}">${brl(sm('lucro'))}</b></td></tr></tfoot></table></div>
   <div class="actions"><button class="btn" data-act="fechar">Fechar</button></div>`, 760);
 }
+// quadro Saídas por categoria: abre/fecha e lembra a escolha
+const saiCatAberto = () => { try{ return localStorage.getItem('saidasCatAberto')!=='0'; }catch(e){ return true; } };
+document.addEventListener('toggle', e=>{ if(e.target.matches && e.target.matches('details[data-saicat]')) try{ localStorage.setItem('saidasCatAberto', e.target.open?'1':'0'); }catch(err){} }, true);
 function pagosEvento(id){
   const e = evento(id);
   const lista = visiveis().filter(p=>p.eventoId===id && p.status==='pago').sort((a,b)=>pessoa(a.pessoaId).nome.localeCompare(pessoa(b.pessoaId).nome));
@@ -1066,7 +1069,7 @@ function pagosEvento(id){
       return linhas.map(([n,v,cor,obs])=>`<div class="hbar"><div class="name"><b>${n}</b></div><div class="track" style="height:18px"><div class="fill" style="width:${v/mx*100}%;background:${cor};height:100%"></div></div><div class="right"><b>${brl(v)}</b>${obs?`<br><span class="meta" style="font-size:11px">${obs}</span>`:''}</div></div>`).join('')
         + `<div class="legend" style="margin:6px 0 12px">${isProd()?'':`<span>Resultado (recebido − pago): <b style="color:${res>=0?'#002620':'#ef4444'}">${brl(res)}</b></span>`}${e.orcamento?`<span>Orçamento: <b>${brl(e.orcamento)}</b> (${((todos.reduce((a,p)=>a+p.valor,0)+rat.reduce((a,r)=>a+r.valor,0))/e.orcamento*100).toFixed(0)}% usado)</span>`:''}</div>`;
     })()}
-    ${cats.length?`<b style="font-size:13px">Saídas por categoria</b> <span class="meta" style="font-size:11px">(pagas e a pagar · parte escura = já pago)</span>${cats.map(([c,[v,pg]])=>`<div class="hbar"><div class="name" title="${h(c)}">${h(c)}</div><div class="track" style="display:flex"><div style="width:${pg/mxCat*100}%;background:#ef4444;height:100%"></div><div style="width:${(v-pg)/mxCat*100}%;background:#ef444455;height:100%"></div></div><div class="right">${brl(v)}${pg<v?`<br><span class="meta" style="font-size:11px">${pg?brl(pg)+' pago':'nada pago'}</span>`:''}</div></div>`).join('')}`:''}
+    ${cats.length?`<details data-saicat ${saiCatAberto()?'open':''}><summary style="cursor:pointer"><b style="font-size:13px">Saídas por categoria</b> <span class="meta" style="font-size:11px">(pagas e a pagar · parte escura = já pago)</span></summary>${cats.map(([c,[v,pg]])=>`<div class="hbar" title="${h(c)}: ${brl(v)} · ${pg?brl(pg)+' pago':'nada pago'}"><div class="name">${h(c)}</div><div class="track" style="display:flex"><div style="width:${pg/mxCat*100}%;background:#ef4444;height:100%"></div><div style="width:${(v-pg)/mxCat*100}%;background:#ef444455;height:100%"></div></div><div class="right">${brl(v)}</div></div>`).join('')}</details>`:''}
   </div>` : '';
   // todas as movimentações do evento: saídas (pedidos válidos) e entradas (recebimentos)
   const recsEv = isProd() ? [] : (db.recebimentos||[]).filter(r=>r.eventoId===id && r.status!=='cancelado');
@@ -1081,8 +1084,8 @@ function pagosEvento(id){
   const totEnt = movs.filter(m=>m.tipo==='entrada').reduce((a,m)=>a+m.valor,0), totSai = movs.filter(m=>m.tipo==='saida').reduce((a,m)=>a+m.valor,0);
   const tabMov = `<table class="filtravel" data-key="movEvento" style="font-size:13px"><thead><tr><th>Data</th><th>Tipo</th><th>Nº</th><th>Favorecido / Origem</th><th>Categoria / Descrição</th><th>Centro de custo</th><th>Situação</th><th>Banco</th><th class="right">Valor</th></tr></thead>
   <tbody>${movs.map(m=>{ const ent=m.tipo==='entrada', x=m.ref; return `<tr class="click" data-act="${ent?'formReceb':'ver'}" data-id="${x.id}" data-valor="${ent?m.valor:-m.valor}">
-    <td data-v="${fmt(m.data)}">${fmt(m.data)}</td><td data-v="${ent?'Recebimento':'Pagamento'}"><span class="tag" style="background:${ent?'#002620':'#ef4444'}">${ent?'⬆ Recebimento':'⬇ Pagamento'}</span></td><td>${x.id}${m.rateio?'<br><span class="tag" style="background:#6b7570" title="Despesa do centro de custo dividida entre os eventos do mês">rateio</span>':''}</td>
-    <td>${h(m.quem)}</td><td style="white-space:normal;min-width:150px">${h(m.oque)}</td><td>${h(ent?(e.centroCusto||'—'):(ccDe(x)||'—'))}</td>
+    <td data-v="${fmt(m.data)}">${fmt(m.data)}</td><td data-v="${ent?'Recebimento':'Pagamento'}"><span class="tag" style="background:${ent?'#002620':'#ef4444'}">${ent?'⬆ Recebimento':'⬇ Pagamento'}</span></td><td style="white-space:nowrap">${x.id}${m.rateio?' <span class="tag" style="background:#6b7570" title="Despesa do centro de custo dividida entre os eventos do mês">rateio</span>':''}</td>
+    <td>${h(m.quem)}</td><td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px" title="${h(m.oque)}">${h(m.oque)}</td><td>${h(ent?(e.centroCusto||'—'):(ccDe(x)||'—'))}</td>
     <td data-v="${m.sit}"><span class="tag" style="background:${m.cor}">${m.sit}</span></td><td data-v="${h(m.banco||'—')}">${m.banco?h(m.banco):'<span class="meta">—</span>'}</td>
     <td class="right" style="color:${ent?'#002620':'#ef4444'};white-space:nowrap"><b>${ent?'+ ':'− '}${brl(m.valor)}</b></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">Nenhuma movimentação neste evento</td></tr>'}</tbody>
   <tfoot><tr><td colspan="8"><b data-cnt="movimentação(ões)">${movs.length} movimentação(ões)</b> · entradas <b style="color:#002620">${brl(totEnt)}</b> · saídas <b style="color:#ef4444">${brl(totSai)}</b> · ${isProd()?'total':'saldo'}:</td><td class="right"><b data-tot>${brl(totEnt-totSai)}</b></td></tr></tfoot></table>`;
@@ -3632,7 +3635,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.29';
+const APP_VERSAO = '9.32';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
