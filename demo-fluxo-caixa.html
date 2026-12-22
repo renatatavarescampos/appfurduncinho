@@ -1040,6 +1040,9 @@ function lucroGrupo(id){
   <tfoot><tr><td colspan="2"><b>${evs.length} evento(s)</b></td><td class="right"><b>${brl(sm('receita'))}</b></td><td class="right"><b>${brl(sm('custo'))}</b></td><td class="right"><b style="color:${cor(sm('lucro'))}">${brl(sm('lucro'))}</b></td></tr></tfoot></table></div>
   <div class="actions"><button class="btn" data-act="fechar">Fechar</button></div>`, 760);
 }
+// quadro Saídas por categoria: abre/fecha e lembra a escolha
+const saiCatAberto = () => { try{ return localStorage.getItem('saidasCatAberto')!=='0'; }catch(e){ return true; } };
+document.addEventListener('toggle', e=>{ if(e.target.matches && e.target.matches('details[data-saicat]')) try{ localStorage.setItem('saidasCatAberto', e.target.open?'1':'0'); }catch(err){} }, true);
 function pagosEvento(id){
   const e = evento(id);
   const lista = visiveis().filter(p=>p.eventoId===id && p.status==='pago').sort((a,b)=>pessoa(a.pessoaId).nome.localeCompare(pessoa(b.pessoaId).nome));
@@ -1066,7 +1069,7 @@ function pagosEvento(id){
       return linhas.map(([n,v,cor,obs])=>`<div class="hbar"><div class="name"><b>${n}</b></div><div class="track" style="height:18px"><div class="fill" style="width:${v/mx*100}%;background:${cor};height:100%"></div></div><div class="right"><b>${brl(v)}</b>${obs?`<br><span class="meta" style="font-size:11px">${obs}</span>`:''}</div></div>`).join('')
         + `<div class="legend" style="margin:6px 0 12px">${isProd()?'':`<span>Resultado (recebido − pago): <b style="color:${res>=0?'#002620':'#ef4444'}">${brl(res)}</b></span>`}${e.orcamento?`<span>Orçamento: <b>${brl(e.orcamento)}</b> (${((todos.reduce((a,p)=>a+p.valor,0)+rat.reduce((a,r)=>a+r.valor,0))/e.orcamento*100).toFixed(0)}% usado)</span>`:''}</div>`;
     })()}
-    ${cats.length?`<b style="font-size:13px">Saídas por categoria</b> <span class="meta" style="font-size:11px">(pagas e a pagar · parte escura = já pago)</span>${cats.map(([c,[v,pg]])=>`<div class="hbar" title="${h(c)}: ${brl(v)} · ${pg?brl(pg)+' pago':'nada pago'}"><div class="name">${h(c)}</div><div class="track" style="display:flex"><div style="width:${pg/mxCat*100}%;background:#ef4444;height:100%"></div><div style="width:${(v-pg)/mxCat*100}%;background:#ef444455;height:100%"></div></div><div class="right">${brl(v)}</div></div>`).join('')}`:''}
+    ${cats.length?`<details data-saicat ${saiCatAberto()?'open':''}><summary style="cursor:pointer"><b style="font-size:13px">Saídas por categoria</b> <span class="meta" style="font-size:11px">(pagas e a pagar · parte escura = já pago)</span></summary>${cats.map(([c,[v,pg]])=>`<div class="hbar" title="${h(c)}: ${brl(v)} · ${pg?brl(pg)+' pago':'nada pago'}"><div class="name">${h(c)}</div><div class="track" style="display:flex"><div style="width:${pg/mxCat*100}%;background:#ef4444;height:100%"></div><div style="width:${(v-pg)/mxCat*100}%;background:#ef444455;height:100%"></div></div><div class="right">${brl(v)}</div></div>`).join('')}</details>`:''}
   </div>` : '';
   // todas as movimentações do evento: saídas (pedidos válidos) e entradas (recebimentos)
   const recsEv = isProd() ? [] : (db.recebimentos||[]).filter(r=>r.eventoId===id && r.status!=='cancelado');
@@ -3632,7 +3635,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.fc; if (k
 // ================= VERSÃO DO APP E AVISO DE ATUALIZAÇÃO =================
 // A cada atualização do app, mudar APP_VERSAO aqui e no arquivo version.json.
 // Quem estiver com o app aberto vê a faixa "Nova versão disponível" (sem detalhar o que mudou).
-const APP_VERSAO = '9.30';
+const APP_VERSAO = '9.31';
 let versaoNova = null, avisoAdiadoAte = 0;
 async function checarVersao(){
   if (location.protocol === 'file:') return;            // abrindo o arquivo direto não há servidor para consultar
